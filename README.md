@@ -13,7 +13,7 @@ The goal of the game is to organize road freight and passenger transport between
 | Name                       |
 **Taiga Mizutani**
 **Hrabilina Marharyta**
-**Marcos Mustafa**
+**Icoz Ilker**
 **Adilov Timur**
 ---
  
