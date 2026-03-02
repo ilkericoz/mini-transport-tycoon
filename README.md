@@ -10,11 +10,11 @@ The goal of the game is to organize road freight and passenger transport between
  
 # 👥 Team Members
  
-| Name                       |
-**Taiga Mizutani**
-**Hrabilina Marharyta**
-**Icoz Ilker**
-**Adilov Timur**
+| Name |
+| **Taiga Mizutani** |
+| **Hrabilina Marharyta** |
+| **Icoz Ilker** |
+| **Adilov Timur** |
 ---
  
 # 🧰 Tech Stack
