@@ -4,22 +4,6 @@
 
 ---
 
-## Changes from Original Diagram
-
-> [!NOTE]
-> **Issues fixed from the original UML PNG:**
-> 1. **Removed Java-style interfaces** — Python has no `interface` keyword. `Placable`, `Material`, and `ProduceRule` were converted to abstract base classes or removed where unnecessary.
-> 2. **Typos fixed** — `Passangers` → `Passengers`, `Placable` → `Placeable`, `abstarct` → `abstract`, `maintaine` → `maintain`, `gasoline_liters` consistency, `maintance` → `maintenance`.
-> 3. **Pygame alignment** — `Sprite` class replaced by inheriting from `pygame.sprite.Sprite`; `draw()` handled by Pygame's sprite system, not custom class.
-> 4. **Missing features added** — Terraforming, CityGrowth, and MapGenerator classes added per the README sub-tasks.
-> 5. **Simplified entity hierarchy** — Removed the overly complex `Material` interface tree. `Entity` is now a concrete base with `Goods` and `Passengers` as clear subtypes.
-> 6. **Direction field fixed** — `direction: 0 <= x <= 360(degree)` changed to proper `direction: float` (degrees).
-> 7. **Minimap** — Added proper relationship to `Map` and `GameWindow`.
-> 8. **Persistence** — Connected to `GameState` properly.
-> 9. **Removed redundant `connect()` on RoadNetwork** — replaced with proper pathfinding method.
-> 10. **Vehicle state machine** — Kept `VehicleState` enum but cleaned up transitions.
-
----
 
 ## Class Diagram
 
