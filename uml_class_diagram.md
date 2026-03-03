@@ -397,29 +397,11 @@ classDiagram
 ## Package Overview
 
 ```mermaid
-graph TB
-    subgraph core ["core — Simulation Logic"]
-        Map_
-        Tile_
-        RoadNetwork_
-        Vehicle_
-        Entity_
-        GameState_
-        Player_
-        Terrain_
-    end
-
-    subgraph ui ["ui — Rendering & Input"]
-        GameWindow_
-        Minimap_
-    end
-
-    subgraph infra ["infra — Persistence & Config"]
-        Persistence_
-        MapGenerator_
-    end
+flowchart TB
+    core[core: Simulation Logic]
+    ui[ui: Rendering and Input]
+    infra[infra: Persistence and Config]
 
     ui --> core
     infra --> core
-    core --> core
 ```
