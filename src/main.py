@@ -1,0 +1,52 @@
+"""Mini Transport Tycoon — entry point."""
+
+from __future__ import annotations
+
+import sys
+
+from src.core.map import Map
+from src.core.terrain import Terrain
+from src.ui.game_window import GameWindow
+
+
+class Game:
+    """Top-level game controller."""
+
+    MAP_WIDTH = 64
+    MAP_HEIGHT = 64
+
+    def __init__(self, seed: int | None = None) -> None:
+        # Build the world
+        self._map = Map(width=self.MAP_WIDTH, height=self.MAP_HEIGHT)
+        self._map.generate(seed=seed)
+
+        self._terrain = Terrain(self._map)
+
+        # Build the UI
+        self._window = GameWindow(self._map, self._terrain)
+
+    def run(self) -> None:
+        """Main game loop."""
+        print(f"Map generated: {self._map}")
+        print("Controls: WASD / Arrow keys to pan, ESC to quit")
+
+        while self._window.running:
+            self._window.handle_input()
+            self._window.render()
+
+        self.quit()
+
+    def quit(self) -> None:
+        """Clean up and exit."""
+        import pygame
+        pygame.quit()
+        sys.exit()
+
+
+def main() -> None:
+    game = Game()
+    game.run()
+
+
+if __name__ == "__main__":
+    main()
