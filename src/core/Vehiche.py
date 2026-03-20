@@ -1,0 +1,87 @@
+from VehicleState import VehicleState as vs
+# from Route import Route
+from game.Sprite import Sprite
+
+class Vehicle():
+    def __init__(self, speed: float, maintance_cost: int, capacity: float, direction: int, gasoline_liters: float, gasoline_capacity: float, price: int, age: int, name: str,sprite_size: tuple[int,int], current_position: tuple[int,int],maintance_level,
+                 cargo_type#: Entity  
+                 ,load#: Entity = None
+                 ,route# : Route = None
+                 ,maintance_interval: int = 0, state: vs = vs.IN_GARAGE ):
+        self._cargo = load
+        self._speed = speed
+        self._cargo_type = cargo_type
+        self._maintance_cost = maintance_cost
+        self._capacity = capacity
+        self._direction = direction
+        self._gasoline_liters = gasoline_liters
+        self._gasoline_capacity = gasoline_capacity
+        self._price = price
+        self._age = age
+        self._name = name
+        self._sprite = Sprite(f'assets/{name}.png',sprite_size[0],sprite_size[1])
+        self._current_position = current_position
+        self._maintance_interval = maintance_interval
+        self._state = state
+        self._route = route
+        self._maintance_level = maintance_level
+
+    
+    def travel(self) -> bool:
+        if self._state == vs.BROKEN:
+            return False
+        if self._route == None or not self._route.stops:
+            return False
+        next_stop = self._route.get_next_stop()
+        # current_stop = self._route.get_current_stop()   
+        destination_x = next_stop.x
+        destination_y = next_stop.y
+        current_x, current_y = self._current_position
+        distance = abs(destination_x - current_x) + abs(destination_y - current_y)
+        if not self.can_travel(distance):
+            return False
+        self._current_position=(destination_x,destination_y)
+        self._gasoline_liters -= distance
+        self._age +=1
+        self._maintance_interval +=1
+        self._check_age()
+        self._check_maintance()
+        return True
+
+    def draw(self, screen, tile_size):
+        x, y = self._current_position
+        screen.blit(self._sprite.get(0, 0),(x * tile_size, y * tile_size))
+
+
+    def load(self, new_load) -> None:
+        if self._cargo is not None:
+            return
+        if not isinstance(new_load, self._cargo_type):
+            raise TypeError(f"{self._name} can only carry {self._cargo_type.__name__}")
+        # if new_load.weight <= self._capacity:
+        #     self._cargo = new_load
+        self._cargo = new_load
+    
+    def unload(self):# -> Entity
+        load = self._cargo
+        self._cargo=None
+        return load
+    
+    def can_travel(self,needed) -> bool:
+        if self._state != vs.IN_GARAGE and self._state != vs.NORMAL:
+            return False
+        if not self._check_gasoline(needed):
+            return False
+        
+        return True
+
+    def _check_gasoline(self,needed) -> bool:
+        return self._gasoline_liters>=needed
+
+    def _check_age(self) -> None:
+        if self._age >50:
+            self._state = vs.BROKEN
+
+    def _check_maintance(self)-> None:
+        if self._maintance_interval>self._maintance_level:
+            self._state = vs.BROKEN
