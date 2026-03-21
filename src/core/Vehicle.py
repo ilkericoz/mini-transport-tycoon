@@ -19,7 +19,7 @@ class Vehicle():
         self._price = price
         self._age = age
         self._name = name
-        self._sprite = Sprite(f'assets/{name}.png',sprite_size[0],sprite_size[1])
+        self._sprite = Sprite(f'assets/images/{name}.png',sprite_size[0],sprite_size[1])
         self._current_position = current_position
         self._maintance_interval = maintance_interval
         self._state = state
