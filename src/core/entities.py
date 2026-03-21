@@ -3,10 +3,10 @@
 from __future__ import annotations
 from abc import ABC, abstractmethod
 
-from game.TileContent import TileContent  # noqa: F401
-from game.Plain import Plain              # noqa: F401
-from game.MultiTile import MultiTile      # noqa: F401
-from game.Stop import Stop                # noqa: F401
+from src.core.TileContent import TileContent  # noqa: F401
+from src.core.Plain import Plain              # noqa: F401
+from src.core.MultiTile import MultiTile      # noqa: F401
+from src.core.Stop import Stop                # noqa: F401
 
 
 class Placable(ABC):
