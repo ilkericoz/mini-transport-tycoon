@@ -1,12 +1,13 @@
 from VehicleState import VehicleState as vs
-# from Route import Route
+from Route import Route
 from game.Sprite import Sprite
 
 class Vehicle():
     def __init__(self, speed: float, maintance_cost: int, capacity: float, direction: int, gasoline_liters: float, gasoline_capacity: float, price: int, age: int, name: str,sprite_size: tuple[int,int], current_position: tuple[int,int],maintance_level,
-                 cargo_type#: Entity  
-                 ,load#: Entity = None
-                 ,route# : Route = None
+                 cargo_type#: Entity 
+                #  ,load: Entity = None 
+                 ,load = None
+                 ,route : Route = None
                  ,maintance_interval: int = 0, state: vs = vs.IN_GARAGE ):
         self._cargo = load
         self._speed = speed
@@ -26,26 +27,40 @@ class Vehicle():
         self._route = route
         self._maintance_level = maintance_level
 
-    
-    def travel(self) -> bool:
+    #when game_speed added:
+    def travel(self,game_speed=1) -> bool:
         if self._state == vs.BROKEN:
             return False
         if self._route == None or not self._route.stops:
             return False
         next_stop = self._route.get_next_stop()
+        if next_stop is None:
+            return False
         # current_stop = self._route.get_current_stop()   
         destination_x = next_stop.x
         destination_y = next_stop.y
         current_x, current_y = self._current_position
-        distance = abs(destination_x - current_x) + abs(destination_y - current_y)
+        dx = destination_x - current_x
+        dy = destination_y - current_y
+        if abs(dx) < 0.01 and abs(dy) < 0.01:
+            self._current_position = (destination_x, destination_y)
+            self._route.advance()
+            self._gasoline_liters = self._gasoline_capacity
+            return True
+        step_x = self._speed *game_speed * (dx / max(abs(dx)+abs(dy), 1))
+        step_y = self._speed*game_speed * (dy / max(abs(dx)+abs(dy), 1))
+        new_x = current_x + step_x
+        new_y = current_y + step_y
+        self._current_position = (new_x, new_y)
+
+        distance = abs(step_x) + abs(step_y)
         if not self.can_travel(distance):
             return False
-        self._current_position=(destination_x,destination_y)
-        self._gasoline_liters -= distance
+        self._gasoline_liters -= distance * 0.01
         self._age +=1
-        self._maintance_interval +=1
-        self._check_age()
-        self._check_maintance()
+        # self._maintance_interval +=1
+        # self._check_age()
+        # self._check_maintance()
         return True
 
     def draw(self, screen, tile_size):
