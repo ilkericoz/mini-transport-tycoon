@@ -1,6 +1,6 @@
 from VehicleState import VehicleState as vs
 from Route import Route
-from game.Sprite import Sprite
+from src.ui.Sprite import Sprite
 
 class Vehicle():
     def __init__(self, speed: float, maintenance_cost: int, capacity: float, direction: int, gasoline_liters: float, gasoline_capacity: float, price: int, age: int, name: str,sprite_size: tuple[int,int], current_position: tuple[int,int],maintenance_level,

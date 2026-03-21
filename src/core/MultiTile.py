@@ -1,4 +1,4 @@
-from TileContent import TileContent
+from src.core.TileContent import TileContent
 # import abc
 
 class MultiTile(TileContent):

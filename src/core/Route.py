@@ -1,4 +1,4 @@
-from game.Stop import Stop
+from src.core.Stop import Stop
 class Route:
     def __init__(self, stops: list[Stop], loop=True):
         self.stops = stops
