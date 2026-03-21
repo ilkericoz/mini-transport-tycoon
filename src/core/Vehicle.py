@@ -34,6 +34,8 @@ class Vehicle():
         if self._route == None or not self._route.stops:
             return False
         next_stop = self._route.get_next_stop()
+        if next_stop is None:
+            return False
         # current_stop = self._route.get_current_stop()   
         destination_x = next_stop.x
         destination_y = next_stop.y
