@@ -3,16 +3,16 @@ from Route import Route
 from game.Sprite import Sprite
 
 class Vehicle():
-    def __init__(self, speed: float, maintance_cost: int, capacity: float, direction: int, gasoline_liters: float, gasoline_capacity: float, price: int, age: int, name: str,sprite_size: tuple[int,int], current_position: tuple[int,int],maintance_level,
+    def __init__(self, speed: float, maintenance_cost: int, capacity: float, direction: int, gasoline_liters: float, gasoline_capacity: float, price: int, age: int, name: str,sprite_size: tuple[int,int], current_position: tuple[int,int],maintenance_level,
                  cargo_type#: Entity 
                 #  ,load: Entity = None 
                  ,load = None
                  ,route : Route = None
-                 ,maintance_interval: int = 0, state: vs = vs.IN_GARAGE ):
+                 ,maintenance_interval: int = 0, state: vs = vs.IN_GARAGE ):
         self._cargo = load
         self._speed = speed
         self._cargo_type = cargo_type
-        self._maintance_cost = maintance_cost
+        self._maintenance_cost = maintenance_cost
         self._capacity = capacity
         self._direction = direction
         self._gasoline_liters = gasoline_liters
@@ -22,16 +22,16 @@ class Vehicle():
         self._name = name
         self._sprite = Sprite(f'assets/images/{name}.png',sprite_size[0],sprite_size[1])
         self._current_position = current_position
-        self._maintance_interval = maintance_interval
+        self._maintenance_interval = maintenance_interval
         self._state = state
         self._route = route
-        self._maintance_level = maintance_level
+        self._maintenance_level = maintenance_level
 
     #when game_speed added:
     def travel(self,game_speed=1) -> bool:
         if self._state == vs.BROKEN:
             return False
-        if self._route == None or not self._route.stops:
+        if self._route is None or not self._route.stops:
             return False
         next_stop = self._route.get_next_stop()
         if next_stop is None:
@@ -47,20 +47,20 @@ class Vehicle():
             self._route.advance()
             self._gasoline_liters = self._gasoline_capacity
             return True
-        step_x = self._speed *game_speed * (dx / max(abs(dx)+abs(dy), 1))
-        step_y = self._speed*game_speed * (dy / max(abs(dx)+abs(dy), 1))
+        length = max((dx**2 +dy**2)**0.5,1)
+        step_x = self._speed *game_speed * (dx / length)
+        step_y = self._speed*game_speed * (dy /length)
         new_x = current_x + step_x
         new_y = current_y + step_y
-        self._current_position = (new_x, new_y)
-
-        distance = abs(step_x) + abs(step_y)
+        distance = (step_x**2 + step_y**2) ** 0.5
         if not self.can_travel(distance):
             return False
+        self._current_position = (new_x, new_y)
         self._gasoline_liters -= distance * 0.01
         self._age +=1
-        # self._maintance_interval +=1
+        # self._maintenance_interval +=1
         # self._check_age()
-        # self._check_maintance()
+        # self._check_maintenance()
         return True
 
     def draw(self, screen, tile_size):
@@ -83,7 +83,7 @@ class Vehicle():
         return load
     
     def can_travel(self,needed) -> bool:
-        if self._state != vs.IN_GARAGE and self._state != vs.NORMAL:
+        if self._state not in (vs.IN_GARAGE,vs.NORMAL):
             return False
         if not self._check_gasoline(needed):
             return False
@@ -97,6 +97,6 @@ class Vehicle():
         if self._age >50:
             self._state = vs.BROKEN
 
-    def _check_maintance(self)-> None:
-        if self._maintance_interval>self._maintance_level:
+    def _check_maintenance(self)-> None:
+        if self._maintenance_interval>self._maintenance_level:
             self._state = vs.BROKEN
