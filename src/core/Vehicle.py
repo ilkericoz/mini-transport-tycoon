@@ -31,7 +31,7 @@ class Vehicle():
     def travel(self,game_speed=1) -> bool:
         if self._state == vs.BROKEN:
             return False
-        if self._route == None or not self._route.stops:
+        if self._route is None or not self._route.stops:
             return False
         next_stop = self._route.get_next_stop()
         if next_stop is None:
@@ -47,15 +47,15 @@ class Vehicle():
             self._route.advance()
             self._gasoline_liters = self._gasoline_capacity
             return True
-        step_x = self._speed *game_speed * (dx / max(abs(dx)+abs(dy), 1))
-        step_y = self._speed*game_speed * (dy / max(abs(dx)+abs(dy), 1))
+        length = max((dx**2 +dy**2)**0.5,1)
+        step_x = self._speed *game_speed * (dx / length)
+        step_y = self._speed*game_speed * (dy /length)
         new_x = current_x + step_x
         new_y = current_y + step_y
-        self._current_position = (new_x, new_y)
-
-        distance = abs(step_x) + abs(step_y)
+        distance = (step_x**2 + step_y**2) ** 0.5
         if not self.can_travel(distance):
             return False
+        self._current_position = (new_x, new_y)
         self._gasoline_liters -= distance * 0.01
         self._age +=1
         # self._maintance_interval +=1
@@ -83,7 +83,7 @@ class Vehicle():
         return load
     
     def can_travel(self,needed) -> bool:
-        if self._state != vs.IN_GARAGE and self._state != vs.NORMAL:
+        if self._state not in (vs.IN_GARAGE,vs.NORMAL):
             return False
         if not self._check_gasoline(needed):
             return False

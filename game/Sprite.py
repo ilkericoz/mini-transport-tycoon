@@ -34,6 +34,8 @@ class Sprite:
 
     #returns sprite in specified position in matrix
     def get(self, row, col):
+        row = max(0, min(row, self._rows - 1))
+        col = max(0, min(col, self._cols - 1))
         return self._frames[row][col]
 
     # def row(self, row):
