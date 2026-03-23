@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import sys
 
+from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.terrain import Terrain
+from src.infra.persistence import Persistence
 from src.ui.game_window import GameWindow
 
 
@@ -20,17 +22,20 @@ class Game:
         self._map = Map(width=self.MAP_WIDTH, height=self.MAP_HEIGHT)
         self._map.generate(seed=seed)
 
+        self._game_state = GameState(game_map=self._map)
         self._terrain = Terrain(self._map)
+        self._persistence = Persistence()
 
         # Build the UI
         self._window = GameWindow(self._map, self._terrain)
 
     def run(self) -> None:
         """Main game loop."""
+        self._game_state.run()
         print(f"Map generated: {self._map}")
         print("Controls: WASD / Arrow keys to pan, ESC to quit")
 
-        while self._window.running:
+        while self._window.running and self._game_state.running:
             self._window.handle_input()
             self._window.render()
 
@@ -39,6 +44,7 @@ class Game:
     def quit(self) -> None:
         """Clean up and exit."""
         import pygame
+        self._game_state.pause()
         pygame.quit()
         sys.exit()
 
