@@ -1,11 +1,10 @@
-import abc
+from src.core.tile import TileContent as BaseTileContent
 from src.ui.Sprite import Sprite
-class TileContent(abc.ABC):
+
+class TileContent(BaseTileContent):
     def __init__(self,x,y,frame_height,frame_width,name,height=0,sprite_x=0,sprite_y=0):
+        super().__init__(x=x, y=y, name=name, height=height)
         self._sprite = Sprite(f"assets/images/{name}.png",frame_width,frame_height)
-        self._x = x
-        self._height = height
-        self._y = y
         self._sprite_x = sprite_x
         self._sprite_y = sprite_y
     
