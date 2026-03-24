@@ -1,5 +1,5 @@
-from BusType import BusType as bustype
-from Vehicle import Vehicle
+from src.core.BusType import BusType as bustype
+from src.core.Vehicle import Vehicle
 class Bus(Vehicle):
     def __init__(self,direction,current_position,vehicle_type:bustype,cargo_type=object):
         sprite_size = (vehicle_type.width,vehicle_type.height)

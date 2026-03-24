@@ -1,5 +1,5 @@
-from HeavyGoodsType import HeavyGoodsType as goodstype
-from Vehicle import Vehicle
+from src.core.HeavyGoodsType import HeavyGoodsType as goodstype
+from src.core.Vehicle import Vehicle
 class HeavyGoods(Vehicle):
     def __init__(self,direction,current_position,vehicle_type:goodstype,cargo_type=object):
         sprite_size = (vehicle_type.width,vehicle_type.height)
