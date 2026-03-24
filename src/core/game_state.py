@@ -1,0 +1,205 @@
+"""GameState - runtime simulation state and persistence hooks."""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any
+
+from src.core.SpeedType import SpeedType
+from src.core.map import Map
+from src.core.tile import Plain, Tile
+
+
+class GameState:
+    """Tracks the mutable state of a running game session."""
+
+    def __init__(
+        self,
+        game_map: Map | None = None,
+        *,
+        player_capital: int = 0,
+        owned_vehicles: list[Any] | None = None,
+        built_roads: list[Any] | None = None,
+        demands: list[Any] | None = None,
+        running: bool = True,
+        speed: SpeedType = SpeedType.NORMAL,
+        is_over: bool = False,
+    ) -> None:
+        self._map = game_map if game_map is not None else Map(width=0, height=0)
+        self._player_capital = player_capital
+        self._owned_vehicles = list(owned_vehicles or [])
+        self._built_roads = list(built_roads or [])
+        self._demands = list(demands or [])
+        self._running = running
+        self._speed = SpeedType(speed)
+        self._is_over = is_over
+
+    @property
+    def game_map(self) -> Map:
+        return self._map
+
+    @property
+    def player_capital(self) -> int:
+        return self._player_capital
+
+    @property
+    def owned_vehicles(self) -> list[Any]:
+        return self._owned_vehicles
+
+    @property
+    def built_roads(self) -> list[Any]:
+        return self._built_roads
+
+    @property
+    def demands(self) -> list[Any]:
+        return self._demands
+
+    @property
+    def running(self) -> bool:
+        return self._running
+
+    @property
+    def speed(self) -> SpeedType:
+        return self._speed
+
+    @property
+    def is_over(self) -> bool:
+        return self._is_over
+
+    def run(self) -> None:
+        """Resume the game loop unless the game is already over."""
+        if not self._is_over:
+            self._running = True
+
+    def pause(self) -> None:
+        """Pause the game loop."""
+        self._running = False
+
+    def set_speed(self, speed: SpeedType | int) -> None:
+        """Update the active simulation speed."""
+        self._speed = SpeedType(speed)
+
+    def save_game_state(self, filepath: str) -> None:
+        """Persist the current state to disk."""
+        from src.infra.persistence import Persistence
+
+        Persistence().save_state(self, filepath)
+
+    @classmethod
+    def load_game_state(cls, filepath: str) -> GameState:
+        """Load and return a saved game state from disk."""
+        from src.infra.persistence import Persistence
+
+        return Persistence().load_state(filepath)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert the runtime state into a JSON-serializable payload."""
+        return {
+            "player_capital": self._player_capital,
+            "owned_vehicles": self._serialize_json_value(self._owned_vehicles),
+            "built_roads": self._serialize_json_value(self._built_roads),
+            "demands": self._serialize_json_value(self._demands),
+            "running": self._running,
+            "speed": self._speed.name,
+            "is_over": self._is_over,
+            "map": self._serialize_map(self._map),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> GameState:
+        """Rebuild a ``GameState`` instance from persisted data."""
+        return cls(
+            game_map=cls._deserialize_map(payload.get("map", {})),
+            player_capital=int(payload.get("player_capital", 0)),
+            owned_vehicles=list(payload.get("owned_vehicles", [])),
+            built_roads=list(payload.get("built_roads", [])),
+            demands=list(payload.get("demands", [])),
+            running=bool(payload.get("running", True)),
+            speed=SpeedType[payload.get("speed", SpeedType.NORMAL.name)],
+            is_over=bool(payload.get("is_over", False)),
+        )
+
+    @classmethod
+    def _serialize_json_value(cls, value: Any) -> Any:
+        if isinstance(value, (str, int, float, bool)) or value is None:
+            return value
+        if isinstance(value, Enum):
+            return value.name
+        if isinstance(value, list):
+            return [cls._serialize_json_value(item) for item in value]
+        if isinstance(value, tuple):
+            return [cls._serialize_json_value(item) for item in value]
+        if isinstance(value, dict):
+            return {
+                str(key): cls._serialize_json_value(item)
+                for key, item in value.items()
+            }
+        raise TypeError(
+            f"Unsupported value in GameState serialization: {type(value).__name__}"
+        )
+
+    @staticmethod
+    def _serialize_map(game_map: Map) -> dict[str, Any]:
+        return {
+            "width": game_map.width,
+            "height": game_map.height,
+            "tiles": [
+                [GameState._serialize_tile(tile) for tile in row]
+                for row in game_map.tiles
+            ],
+        }
+
+    @staticmethod
+    def _serialize_tile(tile: Tile) -> dict[str, Any]:
+        occupant_payload: dict[str, Any] | None = None
+        if tile.occupant is not None:
+            if not isinstance(tile.occupant, Plain):
+                raise TypeError(
+                    "Persistence currently supports Plain tile occupants only."
+                )
+            occupant_payload = {
+                "type": "Plain",
+                "x": tile.occupant.x,
+                "y": tile.occupant.y,
+            }
+
+        return {
+            "x": tile.x,
+            "y": tile.y,
+            "height": tile.height,
+            "has_road": tile.has_road,
+            "occupant": occupant_payload,
+        }
+
+    @staticmethod
+    def _deserialize_map(payload: dict[str, Any]) -> Map:
+        width = int(payload.get("width", 0))
+        height = int(payload.get("height", 0))
+        game_map = Map(width=width, height=height)
+
+        tiles_payload = payload.get("tiles", [])
+        game_map._tiles = [
+            [GameState._deserialize_tile(tile_data) for tile_data in row]
+            for row in tiles_payload
+        ]
+        return game_map
+
+    @staticmethod
+    def _deserialize_tile(payload: dict[str, Any]) -> Tile:
+        tile = Tile(
+            x=int(payload["x"]),
+            y=int(payload["y"]),
+            height=float(payload.get("height", 0.0)),
+        )
+        tile.has_road = bool(payload.get("has_road", False))
+
+        occupant_payload = payload.get("occupant")
+        if occupant_payload is not None:
+            occupant_type = occupant_payload.get("type")
+            if occupant_type != "Plain":
+                raise ValueError(
+                    f"Unsupported occupant type in save data: {occupant_type}"
+                )
+            tile.set_content(Plain(tile.x, tile.y))
+
+        return tile
