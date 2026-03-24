@@ -1,5 +1,5 @@
 import abc
-from Sprite import Sprite
+from src.ui.Sprite import Sprite
 class TileContent(abc.ABC):
     def __init__(self,x,y,frame_height,frame_width,name,height=0,sprite_x=0,sprite_y=0):
         self._sprite = Sprite(f"assets/images/{name}.png",frame_width,frame_height)
