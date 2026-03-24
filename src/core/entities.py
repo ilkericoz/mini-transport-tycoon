@@ -15,3 +15,15 @@ class Placable(ABC):
     @abstractmethod
     def is_placable(self) -> bool:
         ...
+class Entity:
+    def __init__(self, amount: float):
+        self.amount = amount
+
+class IronOre():
+    pass
+class Rice():
+    pass
+class Steel():
+    pass
+class Passanger():
+    pass
