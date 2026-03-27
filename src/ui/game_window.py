@@ -43,6 +43,8 @@ class GameWindow:
         # Setup sprites
         self._sprite_manager = SpriteManager()
         self._sprite_manager.load_sheet("roads", "game/assets/images/roads.png", 47, 55)
+        self._sprite_manager.load_sheet("city", "game/assets/images/city.png", 46, 46)
+        self._sprite_manager.load_sheet("factory", "game/assets/images/factory.png", 92, 93)
 
         self._renderer = MapRenderer(game_map, self._sprite_manager)
         self._camera = Camera(
