@@ -56,6 +56,14 @@ classDiagram
         IRON_SMALL
     }
 
+    class PlaceRoadResult {
+        <<enumeration>>
+        SUCCESS
+        TILE_OCCUPIED
+        TERRAIN_TOO_STEEP
+        INSUFFICIENT_FUNDS
+    }
+
     %% ══════════════════════════════════════════
     %% CORE GAME LOOP
     %% ══════════════════════════════════════════
@@ -67,18 +75,12 @@ classDiagram
     }
 
     class GameState {
+        - map: Map
+        - terrain: Terrain
         - player_capital: int
-        - owned_vehicles: list
-        - built_roads: list
-        - demands: list
-        - running: bool
-        - speed: SpeedType
-        - is_over: bool
-        + run() void
-        + pause() void
-        + set_speed(SpeedType) void
-        + save_game_state()
-        + load_game_state()
+        - road_construction_cost: int
+        + spend(amount: int) bool
+        + place_road(x: int, y: int) PlaceRoadResult
     }
 
     class GameWindow {
@@ -315,7 +317,8 @@ classDiagram
     Game "1" --> "1" Persistence
     GameWindow "1" *-- "1" Minimap
     GameState "1" *-- "1" Map
-    GameState --> SpeedType
+    GameState "1" *-- "1" Terrain
+    GameState ..> PlaceRoadResult : returns
 
     %% Map structure
     Map "1" *-- "1..*" Tile
@@ -339,7 +342,6 @@ classDiagram
     Stop "0..1" --> "0..1" Vehicle : occupant
 
     %% Player
-    GameState "1" --> "1" Player
     Player "1" --> "0..*" Vehicle : owns
     Player "1" --> "0..*" Stop : owns
     Player --> Garage : manages

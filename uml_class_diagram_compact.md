@@ -12,6 +12,7 @@ classDiagram
     class FacilityType { <<enum>> FARM; MINE; FACTORY; STEEL_MILL }
     class BusType { <<enum>> LARGE; SMALL }
     class GoodsType { <<enum>> STEEL_LARGE; STEEL_SMALL; RICE_LARGE; RICE_SMALL; IRON_LARGE; IRON_SMALL }
+    class PlaceRoadResult { <<enum>> SUCCESS; TILE_OCCUPIED; TERRAIN_TOO_STEEP; INSUFFICIENT_FUNDS }
 
     %% ── Core Loop ──
     class Game {
@@ -20,15 +21,12 @@ classDiagram
         +quit()
     }
     class GameState {
+        -map : Map
+        -terrain : Terrain
         -player_capital : int
-        -speed : SpeedType
-        -running : bool
-        -is_over : bool
-        +run()
-        +pause()
-        +set_speed(SpeedType)
-        +save_game_state()
-        +load_game_state()
+        -road_construction_cost : int
+        +spend(amount : int) bool
+        +place_road(x : int, y : int) PlaceRoadResult
     }
     class GameWindow {
         -screen : Surface
@@ -174,8 +172,8 @@ classDiagram
     Game --> Persistence
     GameWindow *-- Minimap
     GameState *-- Map
-    GameState --> Player
-    GameState --> SpeedType
+    GameState *-- Terrain
+    GameState ..> PlaceRoadResult : returns
     Minimap --> Map
 
     Map *-- "1..*" Tile
