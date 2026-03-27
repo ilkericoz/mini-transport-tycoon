@@ -68,5 +68,5 @@ class TestPersistence:
             ).fetchone()[0]
 
         assert {"game_state", "tile"}.issubset(table_names)
-        assert saved_state == (0, 2, 2)
+        assert saved_state == (GameState.INITIAL_CAPITAL, 2, 2)
         assert tile_count == 4
