@@ -5,6 +5,7 @@ from src.states.PlayState import PlayState
 class MainMenuState(State):
     def __init__(self, game,screen_size=(1024, 768)):
         super().__init__(game)
+        self.screen_size=screen_size
         self.manager = pygame_gui.UIManager(screen_size, 'game/assets/theme.json')
         self.buttons = self.create_buttons()
         background = pygame.image.load("game/assets/images/bg.png").convert()
@@ -27,10 +28,14 @@ class MainMenuState(State):
 
     def render(self, screen):
         screen.blit(self.background, (0, 0))
+        font = pygame.font.Font(None, 64)
+        title = font.render("Mini Transport Tycoon", True, (255, 255, 255))
+        text_rect = title.get_rect(center=(self.screen_size[0] // 2, 200))
+        screen.blit(title, text_rect)
         self.manager.draw_ui(screen)
 
     def create_buttons(self):
-        center_screen = (1024//2,768//2)
+        center_screen = (self.screen_size[0]//2,self.screen_size[1]//2)
         button_width = 200
         button_height = 50
         button_spacing = 20
