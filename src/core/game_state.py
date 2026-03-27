@@ -21,7 +21,10 @@ class PlaceRoadResult(Enum):
 class GameState:
     """Tracks the mutable state of a running game session."""
 
+    INITIAL_CAPITAL = 100_000
     ROAD_CONSTRUCTION_COST = 100
+    TERRAFORM_RAISE_COST = 100
+    TERRAFORM_LOWER_COST = 100
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
@@ -35,8 +38,10 @@ class GameState:
         game_map: Map | None = None,
         *,
         terrain: Terrain | None = None,
-        player_capital: int = 0,
+        player_capital: int = INITIAL_CAPITAL,
         road_construction_cost: int = ROAD_CONSTRUCTION_COST,
+        terraform_raise_cost: int = TERRAFORM_RAISE_COST,
+        terraform_lower_cost: int = TERRAFORM_LOWER_COST,
         owned_vehicles: list[Any] | None = None,
         built_roads: list[Any] | None = None,
         demands: list[Any] | None = None,
@@ -48,12 +53,15 @@ class GameState:
         self._terrain = terrain if terrain is not None else Terrain(self._map)
         self._player_capital = player_capital
         self._road_construction_cost = road_construction_cost
+        self._terraform_raise_cost = terraform_raise_cost
+        self._terraform_lower_cost = terraform_lower_cost
         self._owned_vehicles = list(owned_vehicles or [])
         self._built_roads = list(built_roads or [])
         self._demands = list(demands or [])
         self._running = running
         self._speed = SpeedType(speed)
         self._is_over = is_over
+        self._check_bankruptcy()
 
     @property
     def game_map(self) -> Map:
@@ -74,6 +82,14 @@ class GameState:
     @property
     def road_construction_cost(self) -> int:
         return self._road_construction_cost
+
+    @property
+    def terraform_raise_cost(self) -> int:
+        return self._terraform_raise_cost
+
+    @property
+    def terraform_lower_cost(self) -> int:
+        return self._terraform_lower_cost
 
     @property
     def owned_vehicles(self) -> list[Any]:
@@ -133,6 +149,7 @@ class GameState:
             return False
 
         self._player_capital -= amount
+        self._check_bankruptcy()
         return True
 
     def place_road(self, x: int, y: int) -> PlaceRoadResult:
@@ -182,7 +199,7 @@ class GameState:
         """Rebuild a ``GameState`` instance from persisted data."""
         return cls(
             game_map=cls._deserialize_map(payload.get("map", {})),
-            player_capital=int(payload.get("player_capital", 0)),
+            player_capital=int(payload.get("player_capital", cls.INITIAL_CAPITAL)),
             owned_vehicles=list(payload.get("owned_vehicles", [])),
             built_roads=list(payload.get("built_roads", [])),
             demands=list(payload.get("demands", [])),
@@ -190,6 +207,11 @@ class GameState:
             speed=SpeedType[payload.get("speed", SpeedType.NORMAL.name)],
             is_over=bool(payload.get("is_over", False)),
         )
+
+    def _check_bankruptcy(self) -> None:
+        """End the game once the player's capital drops below zero."""
+        if self._player_capital < 0:
+            self._is_over = True
 
     @classmethod
     def _serialize_json_value(cls, value: Any) -> Any:

@@ -45,11 +45,38 @@ class DummyFacility(TileContent):
 class TestGameState:
     def test_defaults(self):
         state = GameState()
-        assert state.player_capital == 0
+        assert state.player_capital == GameState.INITIAL_CAPITAL
+        assert state.road_construction_cost == GameState.ROAD_CONSTRUCTION_COST
+        assert state.terraform_raise_cost == GameState.TERRAFORM_RAISE_COST
+        assert state.terraform_lower_cost == GameState.TERRAFORM_LOWER_COST
         assert state.speed == SpeedType.NORMAL
         assert state.running is True
         assert state.is_over is False
         assert state.game_map.width == 0
+
+    def test_spend_deducts_capital_when_funds_are_available(self):
+        state = GameState(player_capital=250)
+
+        result = state.spend(100)
+
+        assert result is True
+        assert state.player_capital == 150
+        assert state.is_over is False
+
+    def test_spend_rejects_insufficient_funds(self):
+        state = GameState(player_capital=50)
+
+        result = state.spend(100)
+
+        assert result is False
+        assert state.player_capital == 50
+        assert state.is_over is False
+
+    def test_negative_capital_marks_game_over(self):
+        state = GameState(player_capital=-1)
+
+        assert state.player_capital == -1
+        assert state.is_over is True
 
     def test_pause_and_run(self):
         state = GameState(running=False)
