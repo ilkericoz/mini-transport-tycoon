@@ -32,7 +32,7 @@ class GameWindow:
         pygame.display.set_caption(self.TITLE)
 
         self._screen = pygame.display.set_mode(
-            (self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+            (self.SCREEN_WIDTH, self.SCREEN_HEIGHT), pygame.RESIZABLE
         )
         self._clock = pygame.time.Clock()
         self._running = True
@@ -70,6 +70,12 @@ class GameWindow:
         elif event.type == pygame.KEYDOWN:
             if event.key == pygame.K_ESCAPE:
                 self._running = False
+
+        elif event.type == pygame.VIDEORESIZE:
+            self._screen = pygame.display.set_mode(
+                (event.w, event.h), pygame.RESIZABLE
+            )
+            self._camera.update_screen_size(event.w, event.h)
 
         elif event.type == pygame.MOUSEMOTION:
             mx, my = event.pos
