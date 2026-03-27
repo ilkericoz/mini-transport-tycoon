@@ -1,0 +1,20 @@
+stages:
+  - test
+  - lint
+
+test:
+  stage: test
+  image: python:3.12
+  before_script:
+    - pip install -r requirements.txt
+  script:
+    - pytest --cov=src --cov-report=term tests/
+
+lint:
+  stage: lint
+  image: python:3.12
+  before_script:
+    - pip install -r requirements.txt
+  script:
+    - ruff check src/
+  allow_failure: true

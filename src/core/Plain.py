@@ -7,7 +7,7 @@ class Plain(TileContent, BasePlain):
         self._sprite_x = 0
         self._sprite_y = 0
         from src.ui.Sprite import Sprite
-        self._sprite = Sprite(f"assets/images/plain.png",frame_width,frame_height)
+        self._sprite = Sprite("assets/images/plain.png",frame_width,frame_height)
     
     def is_ready_to_build_on(self):
         return True
