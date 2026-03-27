@@ -5,7 +5,7 @@ from src.states.PlayState import PlayState
 class MainMenuState(State):
     def __init__(self, game,screen_size=(1024, 768)):
         super().__init__(game)
-        self.manager = pygame_gui.UIManager(screen_size)
+        self.manager = pygame_gui.UIManager(screen_size, 'game/assets/theme.json')
         self.buttons = self.create_buttons()
         background = pygame.image.load("game/assets/images/bg.png").convert()
         self.background = pygame.transform.scale(background, (screen_size[0], screen_size[1]))
