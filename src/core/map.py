@@ -1,9 +1,34 @@
 """Map — the 2D grid of tiles."""
 
 from __future__ import annotations
+from dataclasses import dataclass
 from typing import Iterator
 
 from src.core.tile import Tile
+
+
+@dataclass
+class CityData:
+    """Lightweight placement data for a city (no sprites)."""
+    x: int
+    y: int
+    rows: int
+    cols: int
+    name: str
+    population: int = 0
+    demand: int = 100
+
+
+@dataclass
+class FacilityData:
+    """Lightweight placement data for a facility (no sprites)."""
+    x: int
+    y: int
+    rows: int
+    cols: int
+    name: str
+    facility_type: str  # e.g. "farm", "mine", "steel_mill"
+    demand: int = 50
 
 
 class Map:
@@ -17,6 +42,8 @@ class Map:
         self._width = width
         self._height = height
         self._tiles: list[list[Tile]] = []
+        self._cities: list[CityData] = []
+        self._facilities: list[FacilityData] = []
 
     # ── Properties ──────────────────────────────────────────────
 
@@ -32,6 +59,14 @@ class Map:
     def tiles(self) -> list[list[Tile]]:
         return self._tiles
 
+    @property
+    def cities(self) -> list[CityData]:
+        return self._cities
+
+    @property
+    def facilities(self) -> list[FacilityData]:
+        return self._facilities
+
     # ── Public methods ──────────────────────────────────────────
 
     def generate(self, seed: int | None = None) -> None:
@@ -44,6 +79,8 @@ class Map:
             height=self._height,
         )
         self._tiles = generator.generate_terrain()
+        generator.place_cities(self)
+        generator.place_facilities(self)
 
     def get_tile(self, x: int, y: int) -> Tile | None:
         """
