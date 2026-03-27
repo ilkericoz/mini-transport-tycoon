@@ -25,5 +25,5 @@ class Rice():
     pass
 class Steel():
     pass
-class Passanger():
+class Passenger():
     pass

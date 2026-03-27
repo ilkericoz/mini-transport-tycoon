@@ -1,7 +1,7 @@
-from MultiTile import MultiTile
+from src.core.MultiTile import MultiTile
 import pygame
 from src.core.Road import Road
-from src.core.entities import Entity,Rice,Passanger
+from src.core.entities import Entity, Rice, Passenger
 class City(MultiTile):
     MIN_SIZE = 3
 
@@ -66,5 +66,5 @@ class City(MultiTile):
     def receive_cargo(self, entity: Entity):
         if isinstance(entity, Rice):
             self._population += entity.amount * 0.2
-        elif isinstance(entity, Passanger):
+        elif isinstance(entity, Passenger):
             self._population += entity.amount * 0.05
