@@ -58,6 +58,12 @@ class Camera:
         self._y += dy
         self._clamp()
 
+    def update_screen_size(self, width: int, height: int) -> None:
+        """Update the screen dimensions (e.g. after window resize)."""
+        self._screen_width = width
+        self._screen_height = height
+        self._clamp()
+
     def get_offset(self) -> tuple[float, float]:
         """Return the current camera offset as (x, y) in pixels."""
         return (self._x, self._y)
