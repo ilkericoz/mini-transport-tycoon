@@ -75,10 +75,17 @@ classDiagram
     }
 
     class GameState {
+        + INITIAL_CAPITAL: int
+        + ROAD_CONSTRUCTION_COST: int
+        + TERRAFORM_RAISE_COST: int
+        + TERRAFORM_LOWER_COST: int
         - map: Map
         - terrain: Terrain
         - player_capital: int
+        - is_over: bool
         - road_construction_cost: int
+        - terraform_raise_cost: int
+        - terraform_lower_cost: int
         + spend(amount: int) bool
         + place_road(x: int, y: int) PlaceRoadResult
     }
