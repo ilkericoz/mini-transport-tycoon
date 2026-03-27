@@ -1,4 +1,4 @@
-"""GameState - runtime simulation state and persistence hooks."""
+"""GameState - runtime simulation state, persistence hooks, and road placement."""
 
 from __future__ import annotations
 
@@ -7,11 +7,21 @@ from typing import Any
 
 from src.core.SpeedType import SpeedType
 from src.core.map import Map
+from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
+
+
+class PlaceRoadResult(Enum):
+    SUCCESS = "success"
+    TILE_OCCUPIED = "tile_occupied"
+    TERRAIN_TOO_STEEP = "terrain_too_steep"
+    INSUFFICIENT_FUNDS = "insufficient_funds"
 
 
 class GameState:
     """Tracks the mutable state of a running game session."""
+
+    ROAD_CONSTRUCTION_COST = 100
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
@@ -24,7 +34,9 @@ class GameState:
         self,
         game_map: Map | None = None,
         *,
+        terrain: Terrain | None = None,
         player_capital: int = 0,
+        road_construction_cost: int = ROAD_CONSTRUCTION_COST,
         owned_vehicles: list[Any] | None = None,
         built_roads: list[Any] | None = None,
         demands: list[Any] | None = None,
@@ -33,7 +45,9 @@ class GameState:
         is_over: bool = False,
     ) -> None:
         self._map = game_map if game_map is not None else Map(width=0, height=0)
+        self._terrain = terrain if terrain is not None else Terrain(self._map)
         self._player_capital = player_capital
+        self._road_construction_cost = road_construction_cost
         self._owned_vehicles = list(owned_vehicles or [])
         self._built_roads = list(built_roads or [])
         self._demands = list(demands or [])
@@ -46,8 +60,20 @@ class GameState:
         return self._map
 
     @property
+    def map(self) -> Map:
+        return self._map
+
+    @property
+    def terrain(self) -> Terrain:
+        return self._terrain
+
+    @property
     def player_capital(self) -> int:
         return self._player_capital
+
+    @property
+    def road_construction_cost(self) -> int:
+        return self._road_construction_cost
 
     @property
     def owned_vehicles(self) -> list[Any]:
@@ -97,6 +123,33 @@ class GameState:
 
         for vehicle in self._owned_vehicles:
             vehicle.travel(game_speed)
+
+    def spend(self, amount: int) -> bool:
+        """Try to deduct money from the player's capital."""
+        if amount < 0:
+            raise ValueError("amount must be non-negative")
+
+        if self._player_capital < amount:
+            return False
+
+        self._player_capital -= amount
+        return True
+
+    def place_road(self, x: int, y: int) -> PlaceRoadResult:
+        """Place a road when the tile is empty, buildable, and affordable."""
+        tile = self._map.get_tile(x, y)
+        if tile is None or not tile.is_empty():
+            return PlaceRoadResult.TILE_OCCUPIED
+
+        if not self._terrain.can_build(tile):
+            return PlaceRoadResult.TERRAIN_TOO_STEEP
+
+        if not self.spend(self._road_construction_cost):
+            return PlaceRoadResult.INSUFFICIENT_FUNDS
+
+        tile.has_road = True
+        self._built_roads.append([x, y])
+        return PlaceRoadResult.SUCCESS
 
     def save_game_state(self, filepath: str) -> None:
         """Persist the current state to disk."""
