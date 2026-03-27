@@ -39,9 +39,23 @@ class MapRenderer:
     GRID_COLOR = (40, 40, 40)  # subtle dark grid lines
     GRID_ALPHA = 60             # semi-transparent
 
+    # City/facility label colors
+    CITY_LABEL_COLOR = (255, 255, 255)
+    CITY_LABEL_BG = (40, 40, 60, 180)
+    FACILITY_LABEL_COLOR = (255, 220, 150)
+
+    # Fallback colors when sprites are missing
+    CITY_COLOR = (180, 80, 80)        # reddish for cities
+    FACILITY_COLORS: dict[str, tuple[int, int, int]] = {
+        "farm": (200, 180, 50),       # yellow
+        "mine": (140, 100, 70),       # brown
+        "steel_mill": (100, 100, 120),  # steel gray
+    }
+
     def __init__(self, game_map: Map, sprite_manager: SpriteManager) -> None:
         self._map = game_map
         self._sprite_manager = sprite_manager
+        self._label_font: pygame.font.Font | None = None
 
     # ── Public ──────────────────────────────────────────────────
 
@@ -104,9 +118,103 @@ class MapRenderer:
                     (sx + ts - 1, sy + ts - 1),
                 )
 
+        # Draw cities and facilities on top of terrain
+        self._render_cities(surface, camera)
+        self._render_facilities(surface, camera)
+
     def screen_to_tile(self, screen_x: int, screen_y: int, camera: Camera) -> tuple[int, int]:
         """Convert screen pixel coordinates to tile grid coordinates."""
         cam_x, cam_y = camera.get_offset()
         tile_x = int((screen_x + cam_x) // self.TILE_SIZE)
         tile_y = int((screen_y + cam_y) // self.TILE_SIZE)
         return (tile_x, tile_y)
+
+    # ── Private — city / facility rendering ───────────────────
+
+    def _get_label_font(self) -> pygame.font.Font:
+        if self._label_font is None:
+            self._label_font = pygame.font.SysFont("consolas", 12)
+        return self._label_font
+
+    def _render_cities(self, surface: pygame.Surface, camera: Camera) -> None:
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+
+        for city in self._map.cities:
+            sx = int(city.x * ts - cam_x)
+            sy = int(city.y * ts - cam_y)
+            w = city.cols * ts
+            h = city.rows * ts
+
+            # Frustum cull
+            if sx + w < 0 or sy + h < 0:
+                continue
+            sw, sh = surface.get_size()
+            if sx > sw or sy > sh:
+                continue
+
+            # Try sprite, fall back to colored rect
+            sprite = self._sprite_manager.get_sprite("city", 0, 0)
+            if sprite:
+                scaled = pygame.transform.scale(sprite, (w, h))
+                surface.blit(scaled, (sx, sy))
+            else:
+                pygame.draw.rect(surface, self.CITY_COLOR, (sx, sy, w, h))
+
+            # Border
+            pygame.draw.rect(surface, (220, 220, 220), (sx, sy, w, h), 1)
+
+            # Name label above the city
+            font = self._get_label_font()
+            label = font.render(city.name, True, self.CITY_LABEL_COLOR)
+            lx = sx + (w - label.get_width()) // 2
+            ly = sy - label.get_height() - 2
+            # Label background
+            bg = pygame.Surface(
+                (label.get_width() + 4, label.get_height() + 2), pygame.SRCALPHA
+            )
+            bg.fill(self.CITY_LABEL_BG)
+            surface.blit(bg, (lx - 2, ly))
+            surface.blit(label, (lx, ly))
+
+    def _render_facilities(self, surface: pygame.Surface, camera: Camera) -> None:
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+
+        for fac in self._map.facilities:
+            sx = int(fac.x * ts - cam_x)
+            sy = int(fac.y * ts - cam_y)
+            w = fac.cols * ts
+            h = fac.rows * ts
+
+            # Frustum cull
+            if sx + w < 0 or sy + h < 0:
+                continue
+            sw, sh = surface.get_size()
+            if sx > sw or sy > sh:
+                continue
+
+            # Try sprite (all facility types use factory sprite for now)
+            sprite = self._sprite_manager.get_sprite("factory", 0, 0)
+            if sprite:
+                scaled = pygame.transform.scale(sprite, (w, h))
+                surface.blit(scaled, (sx, sy))
+            else:
+                color = self.FACILITY_COLORS.get(fac.facility_type, (150, 150, 150))
+                pygame.draw.rect(surface, color, (sx, sy, w, h))
+
+            # Border
+            pygame.draw.rect(surface, (200, 200, 150), (sx, sy, w, h), 1)
+
+            # Label above
+            font = self._get_label_font()
+            display_name = fac.facility_type.replace("_", " ").title()
+            label = font.render(display_name, True, self.FACILITY_LABEL_COLOR)
+            lx = sx + (w - label.get_width()) // 2
+            ly = sy - label.get_height() - 2
+            bg = pygame.Surface(
+                (label.get_width() + 4, label.get_height() + 2), pygame.SRCALPHA
+            )
+            bg.fill(self.CITY_LABEL_BG)
+            surface.blit(bg, (lx - 2, ly))
+            surface.blit(label, (lx, ly))
