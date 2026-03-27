@@ -1,12 +1,14 @@
 import pygame
 import pygame_gui
-from State import State
-from PlayState import PlayState
+from src.states.State import State
+from src.states.PlayState import PlayState
 class MainMenuState(State):
-    def __init__(self, game):
+    def __init__(self, game,screen_size=(1024, 768)):
         super().__init__(game)
-        self.manager = pygame_gui.UIManager((1024, 768))
+        self.manager = pygame_gui.UIManager(screen_size)
         self.buttons = self.create_buttons()
+        background = pygame.image.load("game/assets/images/bg.png").convert()
+        self.background = pygame.transform.scale(background, (screen_size[0], screen_size[1]))
 
     def handle_event(self, event):
         self.manager.process_events(event)
@@ -24,7 +26,7 @@ class MainMenuState(State):
         self.manager.update(dt)
 
     def render(self, screen):
-        screen.fill((30, 30, 30))
+        screen.blit(self.background, (0, 0))
         self.manager.draw_ui(screen)
 
     def create_buttons(self):
@@ -33,7 +35,7 @@ class MainMenuState(State):
         button_height = 50
         button_spacing = 20
         main_menu_buttons_names = ['New Game','Load Game','Exit']
-        
+        buttons=[]
         for i, text in enumerate(main_menu_buttons_names):
             rect = pygame.Rect(0, 0, button_width, button_height)
             rect.centerx = center_screen[0]
@@ -44,7 +46,8 @@ class MainMenuState(State):
                 text=text,
                 manager=self.manager
             )
-            self.buttons.append(button)
+            buttons.append(button)
+        return buttons
 
 
     

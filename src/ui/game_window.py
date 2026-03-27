@@ -62,20 +62,33 @@ class GameWindow:
     @property
     def running(self) -> bool:
         return self._running
+    
+    def handle_event(self, event):
+        if event.type == pygame.QUIT:
+            self._running = False
 
+        elif event.type == pygame.KEYDOWN:
+            if event.key == pygame.K_ESCAPE:
+                self._running = False
+
+        elif event.type == pygame.MOUSEMOTION:
+            mx, my = event.pos
+            self._hover_tile = self._renderer.screen_to_tile(
+                mx, my, self._camera
+            )
     def handle_input(self) -> None:
         """Process all pending events and continuous key presses."""
-        for event in pygame.event.get():
-            if event.type == pygame.QUIT:
-                self._running = False
-            elif event.type == pygame.KEYDOWN:
-                if event.key == pygame.K_ESCAPE:
-                    self._running = False
-            elif event.type == pygame.MOUSEMOTION:
-                mx, my = event.pos
-                self._hover_tile = self._renderer.screen_to_tile(
-                    mx, my, self._camera
-                )
+    #     for event in pygame.event.get():
+    #         if event.type == pygame.QUIT:
+    #             self._running = False
+    #         elif event.type == pygame.KEYDOWN:
+    #             if event.key == pygame.K_ESCAPE:
+    #                 self._running = False
+    #         elif event.type == pygame.MOUSEMOTION:
+    #             mx, my = event.pos
+    #             self._hover_tile = self._renderer.screen_to_tile(
+    #                 mx, my, self._camera
+    #             )
 
         # Continuous key-held movement
         keys = pygame.key.get_pressed()

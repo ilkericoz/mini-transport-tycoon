@@ -4,12 +4,13 @@ from __future__ import annotations
 
 import sys
 
+import pygame
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.terrain import Terrain
 from src.infra.persistence import Persistence
 from src.ui.game_window import GameWindow
-
+from src.states.MainMenuState import MainMenuState
 
 class Game:
     """Top-level game controller."""
@@ -29,23 +30,36 @@ class Game:
         # Build the UI
         self._window = GameWindow(self._map, self._terrain)
 
+        self._state = MainMenuState(self)
+
     def run(self) -> None:
         """Main game loop."""
-        self._game_state.run()
+        # self._game_state.run()
         print(f"Map generated: {self._map}")
         print("Controls: WASD / Arrow keys to pan, ESC to quit")
 
         clock = self._window._clock
-        while self._window.running and self._game_state.running:
-            self._window.handle_input()
-            if not self._window.running or not self._game_state.running:
-                break
+        # while self._window.running and self._game_state.running:
+            # self._window.handle_input()
+            # if not self._window.running or not self._game_state.running:
+                # break
 
             # render() advances the shared window clock at the end of each frame.
-            self._game_state.tick(clock.get_time() / 1000.0)
-            self._window.render()
+            # self._game_state.tick(clock.get_time() / 1000.0)
+            # self._window.render()
 
-        self.quit()
+        # self.quit()
+        while self._window.running:
+            dt = clock.tick(60) /1000.0
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    self.quit()
+                self._state.handle_event(event)
+
+            self._state.update(dt)
+            self._state.render(self._window._screen)
+
+            pygame.display.update()
 
     def quit(self) -> None:
         """Clean up and exit."""
