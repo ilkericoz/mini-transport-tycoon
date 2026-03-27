@@ -13,13 +13,6 @@ from src.core.tile import Plain, Tile
 class GameState:
     """Tracks the mutable state of a running game session."""
 
-    _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
-        SpeedType.PAUSE: 0.0,
-        SpeedType.NORMAL: 1.0,
-        SpeedType.FAST: 2.0,
-        SpeedType.VERY_FAST: 4.0,
-    }
-
     def __init__(
         self,
         game_map: Map | None = None,
@@ -85,18 +78,6 @@ class GameState:
     def set_speed(self, speed: SpeedType | int) -> None:
         """Update the active simulation speed."""
         self._speed = SpeedType(speed)
-
-    def tick(self, delta_time: float) -> None:
-        """Advance the vehicle simulation by one frame."""
-        if not self._running or self._is_over or delta_time <= 0:
-            return
-
-        game_speed = float(delta_time) * self._SPEED_MULTIPLIERS[self._speed]
-        if game_speed <= 0:
-            return
-
-        for vehicle in self._owned_vehicles:
-            vehicle.travel(game_speed)
 
     def save_game_state(self, filepath: str) -> None:
         """Persist the current state to disk."""

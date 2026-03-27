@@ -1,7 +1,5 @@
 """Tests for core.game_state."""
 
-import pytest
-
 from src.core.SpeedType import SpeedType
 from src.core.game_state import GameState
 from src.core.map import Map
@@ -15,15 +13,6 @@ def _make_map(width: int = 3, height: int = 2) -> Map:
         for y in range(height)
     ]
     return game_map
-
-
-class RecordingVehicle:
-    def __init__(self) -> None:
-        self.travel_calls: list[float] = []
-
-    def travel(self, game_speed: float = 1) -> bool:
-        self.travel_calls.append(game_speed)
-        return True
 
 
 class TestGameState:
@@ -46,32 +35,6 @@ class TestGameState:
         state = GameState()
         state.set_speed(SpeedType.FAST)
         assert state.speed == SpeedType.FAST
-
-    @pytest.mark.parametrize(
-        ("speed", "expected_game_speed"),
-        [
-            (SpeedType.NORMAL, 0.5),
-            (SpeedType.FAST, 1.0),
-            (SpeedType.VERY_FAST, 2.0),
-        ],
-    )
-    def test_tick_scales_vehicle_travel_by_speed(
-        self, speed: SpeedType, expected_game_speed: float
-    ):
-        vehicle = RecordingVehicle()
-        state = GameState(owned_vehicles=[vehicle], speed=speed)
-
-        state.tick(0.5)
-
-        assert vehicle.travel_calls == pytest.approx([expected_game_speed])
-
-    def test_tick_skips_vehicle_travel_when_paused(self):
-        vehicle = RecordingVehicle()
-        state = GameState(owned_vehicles=[vehicle], speed=SpeedType.PAUSE)
-
-        state.tick(0.5)
-
-        assert vehicle.travel_calls == []
 
     def test_to_dict_serializes_map_state(self):
         game_map = _make_map()
