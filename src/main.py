@@ -35,8 +35,14 @@ class Game:
         print(f"Map generated: {self._map}")
         print("Controls: WASD / Arrow keys to pan, ESC to quit")
 
+        clock = self._window._clock
         while self._window.running and self._game_state.running:
             self._window.handle_input()
+            if not self._window.running or not self._game_state.running:
+                break
+
+            # render() advances the shared window clock at the end of each frame.
+            self._game_state.tick(clock.get_time() / 1000.0)
             self._window.render()
 
         self.quit()
