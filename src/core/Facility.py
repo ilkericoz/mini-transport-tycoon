@@ -41,7 +41,7 @@ class Facility(MultiTile):
 
         screen.blit(sprite_scaled, (self._x * tile_size, self._y * tile_size))
     
-    def create_produce_rule(facility_type: FacilityType) -> ProduceRule:
+    def create_produce_rule(self, facility_type: FacilityType) -> ProduceRule:
         if facility_type == FacilityType.FARM:
             return FarmRule()
         elif facility_type == FacilityType.MINE:
