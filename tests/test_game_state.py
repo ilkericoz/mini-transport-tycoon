@@ -3,15 +3,24 @@
 import pytest
 
 from src.core.SpeedType import SpeedType
-from src.core.game_state import GameState
+from src.core.game_state import GameState, PlaceRoadResult
 from src.core.map import Map
-from src.core.tile import Plain, Tile
+from src.core.tile import Plain, Tile, TileContent
 
 
 def _make_map(width: int = 3, height: int = 2) -> Map:
     game_map = Map(width=width, height=height)
     game_map._tiles = [
         [Tile(x, y, height=float(x + y)) for x in range(width)]
+        for y in range(height)
+    ]
+    return game_map
+
+
+def _make_flat_map(width: int = 8, height: int = 8, tile_height: float = 2.0) -> Map:
+    game_map = Map(width=width, height=height)
+    game_map._tiles = [
+        [Tile(x, y, height=tile_height) for x in range(width)]
         for y in range(height)
     ]
     return game_map
@@ -24,6 +33,13 @@ class RecordingVehicle:
     def travel(self, game_speed: float = 1) -> bool:
         self.travel_calls.append(game_speed)
         return True
+
+
+class DummyFacility(TileContent):
+    """Non-plain tile content used to represent occupied tiles in tests."""
+
+    def __init__(self, x: int, y: int) -> None:
+        super().__init__(x, y, name="facility")
 
 
 class TestGameState:
@@ -138,3 +154,56 @@ class TestGameState:
         assert tile is not None
         assert tile.has_road is True
         assert isinstance(tile.occupant, Plain)
+
+    def test_place_road_success(self):
+        game_map = _make_flat_map()
+        game_state = GameState(game_map=game_map, player_capital=250)
+
+        result = game_state.place_road(3, 3)
+        tile = game_map.get_tile(3, 3)
+
+        assert result is PlaceRoadResult.SUCCESS
+        assert tile is not None
+        assert tile.has_road is True
+        assert game_state.player_capital == 150
+        assert game_state.built_roads == [[3, 3]]
+
+    def test_place_road_rejects_occupied_tile(self):
+        game_map = _make_flat_map()
+        tile = game_map.get_tile(3, 3)
+        assert tile is not None
+        tile.set_content(DummyFacility(3, 3))
+
+        game_state = GameState(game_map=game_map, player_capital=250)
+
+        result = game_state.place_road(3, 3)
+
+        assert result is PlaceRoadResult.TILE_OCCUPIED
+        assert tile.has_road is False
+        assert game_state.player_capital == 250
+
+    def test_place_road_rejects_steep_terrain(self):
+        game_map = _make_flat_map(tile_height=0.0)
+        tile = game_map.get_tile(3, 3)
+        assert tile is not None
+        tile.height = 3.0
+
+        game_state = GameState(game_map=game_map, player_capital=250)
+
+        result = game_state.place_road(3, 3)
+
+        assert result is PlaceRoadResult.TERRAIN_TOO_STEEP
+        assert tile.has_road is False
+        assert game_state.player_capital == 250
+
+    def test_place_road_rejects_insufficient_funds(self):
+        game_map = _make_flat_map()
+        game_state = GameState(game_map=game_map, player_capital=50)
+
+        result = game_state.place_road(3, 3)
+        tile = game_map.get_tile(3, 3)
+
+        assert result is PlaceRoadResult.INSUFFICIENT_FUNDS
+        assert tile is not None
+        assert tile.has_road is False
+        assert game_state.player_capital == 50
