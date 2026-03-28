@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import pygame
+import pygame_gui
 
 from src.core.map import Map
 from src.core.terrain import Terrain
 from src.ui.camera import Camera
 from src.ui.map_renderer import MapRenderer
 from src.ui.sprite_manager import SpriteManager
-
+from src.ui.game_mode import GameMode
 
 class GameWindow:
     """
@@ -59,13 +60,24 @@ class GameWindow:
         # Tile under mouse cursor
         self._hover_tile: tuple[int, int] | None = None
 
+        self._ui_manager = pygame_gui.UIManager((self.SCREEN_WIDTH,self.SCREEN_HEIGHT), 'game/assets/theme.json')
+        self._toolbar_buttons = {}
+        self._create_toolbar()
+        self._mode = GameMode.NORMAL
+        self._feedback_label = None
+        self._feedback_timer = 0.0
+
     # ── Public ──────────────────────────────────────────────────
 
     @property
     def running(self) -> bool:
         return self._running
+    @property
+    def mode(self):
+        return self._mode
     
     def handle_event(self, event):
+        self._ui_manager.process_events(event)
         if event.type == pygame.QUIT:
             self._running = False
 
@@ -78,12 +90,20 @@ class GameWindow:
                 (event.w, event.h), pygame.RESIZABLE
             )
             self._camera.update_screen_size(event.w, event.h)
+            for btn in self._toolbar_buttons.values():
+                btn.kill()
+            self._toolbar_buttons.clear()
+            self._create_toolbar()
 
         elif event.type == pygame.MOUSEMOTION:
             mx, my = event.pos
             self._hover_tile = self._renderer.screen_to_tile(
                 mx, my, self._camera
             )
+        elif event.type == pygame_gui.UI_BUTTON_PRESSED:
+            for mode, button in self._toolbar_buttons.items():
+                if event.ui_element == button:
+                    self.set_mode(mode)
     def handle_input(self) -> None:
         """Process all pending events and continuous key presses."""
     #     for event in pygame.event.get():
@@ -120,12 +140,38 @@ class GameWindow:
         # HUD overlay
         self._draw_hud()
 
+        self._ui_manager.draw_ui(self._screen)
+
         # pygame.display.flip()
         # self._clock.tick(self.FPS)
     
     def screen_to_tile(self, pos):
         mx, my = pos
         return self._renderer.screen_to_tile(mx,my,self._camera)
+
+    def set_mode(self, mode):
+        self._mode = mode
+
+        for m, btn in self._toolbar_buttons.items():
+            if m == mode:
+                btn.select()
+            else:
+                btn.unselect()
+    def update(self, dt):
+        self._ui_manager.update(dt)
+        if self._feedback_label:
+            self._feedback_timer -= dt
+            if self._feedback_timer <=0:
+                self._feedback_label.kill()
+                self._feedback_label = None
+    
+    def show_feedback_label(self, text,duration=2.0):
+        if self._feedback_label:
+            self._feedback_label.kill()
+        width, height = self._screen.get_size()
+        rect = pygame.Rect(width//2-150, height//2,300,40)
+        self._feedback_label = pygame_gui.elements.UILabel(relative_rect=rect,text=text, manager=self._ui_manager)
+        self._feedback_timer=duration
 
     # ── Private ─────────────────────────────────────────────────
 
@@ -168,3 +214,18 @@ class GameWindow:
             self._screen.blit(bg_surface, bg_rect.topleft)
             self._screen.blit(text_surf, (8, y_offset))
             y_offset += text_surf.get_height() + 4
+    
+    def _create_toolbar(self):
+        button_w = 120
+        button_h = 40
+        padding = 5
+        modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT]
+
+        for i, mode in enumerate(modes):
+            rect = pygame.Rect(padding + i * (button_w + padding), self._screen.get_size()[1]-100, button_w, button_h)
+            btn = pygame_gui.elements.UIButton(
+                relative_rect=rect,
+                text=mode.name,
+                manager=self._ui_manager
+            )
+            self._toolbar_buttons[mode] = btn
