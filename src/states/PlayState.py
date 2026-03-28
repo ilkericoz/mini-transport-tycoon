@@ -19,7 +19,6 @@ class PlayState(State):
         self.game._window.handle_event(event)
 
         mode = self.game._window.mode
-
         if event.type == pygame.MOUSEMOTION:
             if mode == GameMode.ROAD_BUILD:
                 self._hover_tile = self.game._window.screen_to_tile(event.pos)
@@ -27,6 +26,8 @@ class PlayState(State):
                 self._hover_tile = None
 
         elif event.type == pygame.MOUSEBUTTONDOWN:
+            if self.game._window._ui_manager.get_hovering_any_element():
+                return
             if event.button == 1 and self._hover_tile:
                 if mode == GameMode.ROAD_BUILD:
                     self.place_road(event.pos)

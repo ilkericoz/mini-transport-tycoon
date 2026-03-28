@@ -222,10 +222,11 @@ class GameWindow:
         modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT]
 
         for i, mode in enumerate(modes):
-            rect = pygame.Rect(padding + i * (button_w + padding), self._screen.get_size()[1]-100, button_w, button_h)
+            rect = pygame.Rect(padding + i * (button_w + padding), self._screen.get_size()[1]-70, button_w, button_h)
             btn = pygame_gui.elements.UIButton(
                 relative_rect=rect,
                 text=mode.name,
                 manager=self._ui_manager
             )
             self._toolbar_buttons[mode] = btn
+        self._toolbar_buttons[GameMode.NORMAL].select()
