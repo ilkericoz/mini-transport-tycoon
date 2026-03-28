@@ -10,6 +10,8 @@ class MainMenuState(State):
         self.buttons = self.create_buttons()
         background = pygame.image.load("game/assets/images/bg.png").convert()
         self.background = pygame.transform.scale(background, (screen_size[0], screen_size[1]))
+        self._bg_scaled = None
+        self._bg_size = (0, 0)
 
     def handle_event(self, event):
         self.manager.process_events(event)
@@ -27,10 +29,16 @@ class MainMenuState(State):
         self.manager.update(dt)
 
     def render(self, screen):
-        screen.blit(self.background, (0, 0))
+        current_size = screen.get_size()
+
+        if self._bg_scaled is None or current_size != self._bg_size:
+            self._bg_scaled = pygame.transform.scale(self.background, current_size)
+            self._bg_size = current_size
+        screen.blit(self._bg_scaled, (0, 0))
+        self._update_layout(screen)
         font = pygame.font.Font(None, 64)
         title = font.render("Mini Transport Tycoon", True, (255, 255, 255))
-        text_rect = title.get_rect(center=(self.screen_size[0] // 2, 200))
+        text_rect = title.get_rect(center=(current_size[0] // 2, 200))
         screen.blit(title, text_rect)
         self.manager.draw_ui(screen)
 
@@ -54,5 +62,19 @@ class MainMenuState(State):
             buttons.append(button)
         return buttons
 
+    def _update_layout(self, screen):
+        width, height = screen.get_size()
 
+        center_x = width // 2
+        center_y = height // 2
+
+        button_width = 200
+        button_height = 50
+        spacing = 20
+
+        for i, button in enumerate(self.buttons):
+            button.set_relative_position((
+                center_x - button_width // 2,
+                center_y + i * (button_height + spacing)
+            ))
     
