@@ -120,8 +120,12 @@ class GameWindow:
         # HUD overlay
         self._draw_hud()
 
-        pygame.display.flip()
-        self._clock.tick(self.FPS)
+        # pygame.display.flip()
+        # self._clock.tick(self.FPS)
+    
+    def screen_to_tile(self, pos):
+        mx, my = pos
+        return self._renderer.screen_to_tile(mx,my,self._camera)
 
     # ── Private ─────────────────────────────────────────────────
 
