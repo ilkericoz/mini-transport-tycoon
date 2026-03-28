@@ -11,6 +11,8 @@ class PlayState(State):
         self.manager = pygame_gui.UIManager(screen_size, 'game/assets/theme.json')
         self._create_buttons()
         self._hover_tile = None
+        self._feedback_label = None
+        self._feedback_timer = 0.0
 
     def handle_event(self, event):
         self.manager.process_events(event)
@@ -34,6 +36,11 @@ class PlayState(State):
         self.game._window.handle_input()
         self.game._game_state.tick(dt)
         self.manager.update(dt)
+        if self._feedback_label:
+            self._feedback_timer -= dt
+            if self._feedback_timer <=0:
+                self._feedback_label.kill()
+                self._feedback_label = None
 
     def render(self, screen):
         self.game._window.render()
@@ -64,6 +71,14 @@ class PlayState(State):
             self.road_button.unselect()
         print("Road mode ",self._build_mode)
 
+    def show_feedback_label(self, text,duration=2.0):
+        if self._feedback_label:
+            self._feedback_label.kill()
+        label_w, label_h =400,50
+        rect = pygame.Rect(self.screen_size[0]//2,self.screen_size[1]//2,300,40)
+        self._feedback_label = pygame_gui.elements.UILabel(relative_rect=rect,text=text, manager=self.manager)
+        self._feedback_timer=duration
+
     def place_road(self, mouse_pos):
         tile_x, tile_y = self.game._window.screen_to_tile(mouse_pos)
         tile = self.game._map.get_tile(tile_x, tile_y)
@@ -74,12 +89,13 @@ class PlayState(State):
 
             if result == PlaceRoadResult.SUCCESS:
                 print(f"Built road at {tile_x}, {tile_y}")
+                # self.show_feedback_label(f"Built road at {tile_x}, {tile_y}")
 
             elif result == PlaceRoadResult.INSUFFICIENT_FUNDS:
-                print("Not enough money")
+                self.show_feedback_label("Not enough money")
 
             elif result == PlaceRoadResult.TERRAIN_TOO_STEEP:
-                print("Terrain too steep")
+                self.show_feedback_label("Terrain too steep")
 
             elif result == PlaceRoadResult.TILE_OCCUPIED:
-                print("Tile occupied")
+                self.show_feedback_label("Tile occupied")
