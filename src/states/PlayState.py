@@ -50,7 +50,11 @@ class PlayState(State):
             cam_x, cam_y = self.game._window._camera.get_offset()
             sx = tile_x * ts - cam_x
             sy = tile_y * ts - cam_y
-            color = (255, 255, 0, 100) if self._build_mode else (255, 255, 255, 50)
+            tile = self.game._map.get_tile(tile_x, tile_y)
+            if self.game._terrain.can_build(tile):
+                color = (255, 255, 0, 100)
+            else:
+                color = (255, 0, 0, 100)
             hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
             hover_surf.fill(color)
             screen.blit(hover_surf, (sx, sy))
