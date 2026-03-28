@@ -6,11 +6,11 @@
             "normal_bg": "#255CB8",
             "hovered_bg": "#699BC9",
             "disabled_bg": "rgb(200, 150, 60)",
-            "selected_bg": "rgba(20, 50, 89, 225)",
+            "selected_bg": "#699BC9",
             "dark_bg": "hsl(30, 0.6, 0.7)",
             "normal_text": "#FFFFFF",
             "hovered_text": "#FFFFFF",
-            "selected_text": "purple",
+            "selected_text": "#FFFFFF",
             "disabled_text": "RGB(40, 70, 90)",
             "link_text": "HSV(50deg, 30%, 40%)",
             "link_hover": "cmy(50%, 30%, 0.7)",
@@ -18,6 +18,15 @@
             "text_shadow": "skyblue",
             "normal_border": "#A6D3BC",
             "hovered_border": "#A6D3BC"
+        }
+    }, 
+    "label":
+    {
+        "colours":
+        {
+            "dark_bg": "rgba(37, 41, 46, 180)",
+            "normal_text": "#FFFFFF",
+            "text_shadow": "#505050"
         }
     }
 }

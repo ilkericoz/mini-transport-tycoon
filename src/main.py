@@ -60,6 +60,7 @@ class Game:
             self._state.render(self._window._screen)
 
             pygame.display.update()
+            # pygame.display.flip()
 
     def quit(self) -> None:
         """Clean up and exit."""
