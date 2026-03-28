@@ -92,7 +92,12 @@ class MapRenderer:
                     # Just an example using the first frame of roads.png
                     road_sprite = self._sprite_manager.get_sprite("roads", 0, 0)
                     if road_sprite:
-                        surface.blit(road_sprite, (sx, sy))
+                        ##rescale road
+                        ts = MapRenderer.TILE_SIZE
+                        road_sprite_scaled = pygame.transform.scale(road_sprite, (ts, ts))
+                        surface.blit(road_sprite_scaled, (sx, sy))
+                        ##
+                        # surface.blit(road_sprite, (sx, sy))
 
                 # Draw occupant if present
                 occ = tile.occupant
