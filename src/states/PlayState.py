@@ -78,8 +78,7 @@ class PlayState(State):
     def show_feedback_label(self, text,duration=2.0):
         if self._feedback_label:
             self._feedback_label.kill()
-        label_w, label_h =400,50
-        rect = pygame.Rect(self.screen_size[0]//2,self.screen_size[1]//2,300,40)
+        rect = pygame.Rect(self.screen_size[0]//2-150,self.screen_size[1]//2,300,40)
         self._feedback_label = pygame_gui.elements.UILabel(relative_rect=rect,text=text, manager=self.manager)
         self._feedback_timer=duration
 
