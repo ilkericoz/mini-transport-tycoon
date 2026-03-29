@@ -94,17 +94,18 @@ class PlayState(State):
         dy = ey - sy
 
         tiles = []
-        # Pick the dominant axis (longer distance)
-        if abs(dx) >= abs(dy):
-            # Horizontal line
-            step = 1 if dx >= 0 else -1
-            for x in range(sx, ex + step, step):
-                tiles.append((x, sy))
-        else:
-            # Vertical line
-            step = 1 if dy >= 0 else -1
-            for y in range(sy, ey + step, step):
-                tiles.append((sx, y))
+        # L-shaped path: horizontal first, then vertical
+        x_step = 1 if dx >= 0 else -1
+        y_step = 1 if dy >= 0 else -1
+
+        # Horizontal segment
+        for x in range(sx, ex + x_step, x_step):
+            tiles.append((x, sy))
+
+        # Vertical segment (skip the corner tile, already added)
+        for y in range(sy + y_step, ey + y_step, y_step):
+            tiles.append((ex, y))
+
         self._drag_tiles = tiles
 
     def _place_drag_roads(self):
