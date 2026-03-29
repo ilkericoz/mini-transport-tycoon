@@ -3,7 +3,7 @@ import pygame_gui
 from src.states.State import State
 from src.states.PlayState import PlayState
 class MainMenuState(State):
-    def __init__(self, game,screen_size=(1024, 768)):
+    def __init__(self, game,screen_size:tuple[int,int]=(1024, 768)):
         super().__init__(game)
         self.screen_size=screen_size
         self.manager = pygame_gui.UIManager(screen_size, 'game/assets/theme.json')
@@ -13,7 +13,7 @@ class MainMenuState(State):
         self._bg_scaled = None
         self._bg_size = (0, 0)
 
-    def handle_event(self, event):
+    def handle_event(self, event) -> None:
         self.manager.process_events(event)
 
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
@@ -25,10 +25,10 @@ class MainMenuState(State):
                 exit()
     
 
-    def update(self, dt):
+    def update(self, dt) -> None:
         self.manager.update(dt)
 
-    def render(self, screen):
+    def render(self, screen) -> None:
         current_size = screen.get_size()
 
         if self._bg_scaled is None or current_size != self._bg_size:
@@ -42,7 +42,7 @@ class MainMenuState(State):
         screen.blit(title, text_rect)
         self.manager.draw_ui(screen)
 
-    def create_buttons(self):
+    def create_buttons(self) -> None:
         center_screen = (self.screen_size[0]//2,self.screen_size[1]//2)
         button_width = 200
         button_height = 50
@@ -62,7 +62,7 @@ class MainMenuState(State):
             buttons.append(button)
         return buttons
 
-    def _update_layout(self, screen):
+    def _update_layout(self, screen) -> None:
         width, height = screen.get_size()
 
         center_x = width // 2

@@ -4,17 +4,17 @@ from src.ui.map_renderer import MapRenderer
 from src.states.State import State
 from src.ui.game_mode import GameMode
 class PlayState(State):
-    def __init__(self, game,screen_size=(1024, 768)):
+    def __init__(self, game,screen_size:tuple[int,int]=(1024, 768)):
         super().__init__(game)
         self.screen_size=screen_size
-        self._hover_tile = None
+        self._hover_tile:tuple[int, int] | None = None
 
         # Drag-to-build state
         self._drag_start = None       # (tile_x, tile_y) where drag began
         self._drag_tiles = []         # list of (tile_x, tile_y) in the drag path
         self._is_dragging = False
 
-    def handle_event(self, event):
+    def handle_event(self, event) -> None:
         self.game._window.handle_event(event)
 
         mode = self.game._window.mode
@@ -44,12 +44,12 @@ class PlayState(State):
                 self._drag_tiles = []
 
 
-    def update(self, dt):
+    def update(self, dt) -> None:
         self.game._window.handle_input()
         self.game._game_state.tick(dt)
         self.game._window.update(dt)
 
-    def render(self, screen):
+    def render(self, screen) -> None:
         self.game._window.render()
         mode = self.game._window.mode
         if mode == GameMode.ROAD_BUILD:
@@ -84,7 +84,7 @@ class PlayState(State):
                 screen.blit(hover_surf, (sx, sy))
 
 
-    def _update_drag_path(self):
+    def _update_drag_path(self) -> None:
         """Build a straight line (horizontal or vertical) from drag start to hover tile."""
         if not self._drag_start or not self._hover_tile:
             return
@@ -108,7 +108,7 @@ class PlayState(State):
 
         self._drag_tiles = tiles
 
-    def _place_drag_roads(self):
+    def _place_drag_roads(self) -> None:
         """Place roads along the entire drag path."""
         placed = 0
         last_error = None

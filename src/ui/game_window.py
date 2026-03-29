@@ -86,7 +86,7 @@ class GameWindow:
     def mode(self):
         return self._mode
     
-    def handle_event(self, event):
+    def handle_event(self, event) -> None:
         self._ui_manager.process_events(event)
         if event.type == pygame.QUIT:
             self._running = False
@@ -169,11 +169,11 @@ class GameWindow:
         # pygame.display.flip()
         # self._clock.tick(self.FPS)
     
-    def screen_to_tile(self, pos):
+    def screen_to_tile(self, pos) -> tuple[int, int]:
         mx, my = pos
         return self._renderer.screen_to_tile(mx,my,self._camera)
     
-    def set_speed(self,speed):
+    def set_speed(self,speed) -> None:
         self._speed = speed
         for s, btn in self._speed_buttons.items():
             if s == speed:
@@ -186,7 +186,7 @@ class GameWindow:
             self._game_state.run()
             self._game_state.set_speed(speed)
 
-    def set_mode(self, mode):
+    def set_mode(self, mode) -> None:
         self._mode = mode
 
         for m, btn in self._toolbar_buttons.items():
@@ -194,7 +194,7 @@ class GameWindow:
                 btn.select()
             else:
                 btn.unselect()
-    def update(self, dt):
+    def update(self, dt) -> None:
         self._ui_manager.update(dt)
         if self._feedback_label:
             self._feedback_timer -= dt
@@ -202,7 +202,7 @@ class GameWindow:
                 self._feedback_label.kill()
                 self._feedback_label = None
     
-    def show_feedback_label(self, text,duration=2.0):
+    def show_feedback_label(self, text,duration=2.0) -> None:
         if self._feedback_label:
             self._feedback_label.kill()
         width, height = self._screen.get_size()
@@ -262,7 +262,7 @@ class GameWindow:
             self._screen.blit(text_surf, (8, y_offset))
             y_offset += text_surf.get_height() + 4
     
-    def _create_toolbar(self):
+    def _create_toolbar(self) -> None:
         button_w = 100
         button_h = 40
         padding = 5
@@ -283,7 +283,7 @@ class GameWindow:
             self._toolbar_buttons[mode] = btn
         self._toolbar_buttons[GameMode.NORMAL].select()
 
-    def _create_speed_controls(self):
+    def _create_speed_controls(self) -> None:
         button_w = 50
         button_h = 40
         padding = 5
@@ -304,7 +304,7 @@ class GameWindow:
             self._speed_buttons[speed] = btn
         self._speed_buttons[SpeedType.NORMAL].select()
     
-    def _draw_bottom_panel_bg(self):
+    def _draw_bottom_panel_bg(self) -> None:
         screen_w, screen_h = self._screen.get_size()
         panel_rect = pygame.Rect(0, screen_h - self.BOTTOM_PANEL_HEIGHT, screen_w, self.BOTTOM_PANEL_HEIGHT)
 

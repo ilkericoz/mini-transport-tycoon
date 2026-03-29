@@ -68,7 +68,7 @@ class Game:
         self._game_state.pause()
         pygame.quit()
         sys.exit()
-    def change_state(self, new_state):
+    def change_state(self, new_state) -> None:
         self._state = new_state
 
 def main() -> None:
