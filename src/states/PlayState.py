@@ -29,6 +29,9 @@ class PlayState(State):
         elif event.type == pygame.MOUSEBUTTONDOWN:
             if self.game._window._ui_manager.get_hovering_any_element():
                 return
+            if event.button == 1 and self.game._window.handle_minimap_click(event.pos):
+                self._hover_tile = None
+                return
             if event.button == 1 and self._hover_tile:
                 if mode == GameMode.ROAD_BUILD:
                     self._drag_start = self._hover_tile

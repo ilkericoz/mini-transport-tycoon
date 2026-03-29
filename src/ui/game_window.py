@@ -9,6 +9,7 @@ from src.core.map import Map
 from src.core.terrain import Terrain
 from src.ui.camera import Camera
 from src.ui.map_renderer import MapRenderer
+from src.ui.minimap import Minimap
 from src.ui.sprite_manager import SpriteManager
 from src.ui.game_mode import GameMode
 from src.core.game_state import GameState
@@ -58,6 +59,11 @@ class GameWindow:
             map_height_px=game_map.height * MapRenderer.TILE_SIZE,
             screen_width=self.SCREEN_WIDTH,
             screen_height=self.SCREEN_HEIGHT,
+        )
+        self._minimap = Minimap(
+            game_map,
+            self._camera,
+            bottom_padding=self.BOTTOM_PANEL_HEIGHT,
         )
 
         self._font = pygame.font.SysFont("consolas", self.FONT_SIZE)
@@ -114,9 +120,7 @@ class GameWindow:
 
         elif event.type == pygame.MOUSEMOTION:
             mx, my = event.pos
-            self._hover_tile = self._renderer.screen_to_tile(
-                mx, my, self._camera
-            )
+            self._hover_tile = self.screen_to_tile((mx, my))
         elif event.type == pygame_gui.UI_BUTTON_PRESSED:
             for mode, button in self._toolbar_buttons.items():
                 if event.ui_element == button:
@@ -159,6 +163,7 @@ class GameWindow:
 
         # Map tiles
         self._renderer.render(self._screen, self._camera)
+        self._minimap.render(self._screen)
 
         # HUD overlay
         self._draw_hud()
@@ -169,9 +174,14 @@ class GameWindow:
         # pygame.display.flip()
         # self._clock.tick(self.FPS)
     
-    def screen_to_tile(self, pos) -> tuple[int, int]:
+    def screen_to_tile(self, pos) -> tuple[int, int] | None:
         mx, my = pos
+        if self._minimap.contains_point(mx, my, self._screen.get_size()):
+            return None
         return self._renderer.screen_to_tile(mx,my,self._camera)
+
+    def handle_minimap_click(self, pos: tuple[int, int]) -> bool:
+        return self._minimap.handle_click(*pos)
     
     def set_speed(self,speed) -> None:
         self._speed = speed
