@@ -28,7 +28,7 @@ class Game:
         self._persistence = Persistence()
 
         # Build the UI
-        self._window = GameWindow(self._map, self._terrain)
+        self._window = GameWindow(self._map, self._terrain,self._game_state)
 
         self._state = MainMenuState(self)
 

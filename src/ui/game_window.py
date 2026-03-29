@@ -11,6 +11,8 @@ from src.ui.camera import Camera
 from src.ui.map_renderer import MapRenderer
 from src.ui.sprite_manager import SpriteManager
 from src.ui.game_mode import GameMode
+from src.core.game_state import GameState
+from src.core.SpeedType import SpeedType
 
 class GameWindow:
     """
@@ -28,7 +30,10 @@ class GameWindow:
     HUD_COLOR = (220, 220, 220)
     HUD_BG_COLOR = (30, 30, 40, 180)
 
-    def __init__(self, game_map: Map, terrain: Terrain) -> None:
+    #tool panel
+    # BOTTOM_PANEL_HEIGHT = 80
+
+    def __init__(self, game_map: Map, terrain: Terrain,game_state: GameState) -> None:
         pygame.init()
         pygame.display.set_caption(self.TITLE)
 
@@ -60,12 +65,17 @@ class GameWindow:
         # Tile under mouse cursor
         self._hover_tile: tuple[int, int] | None = None
 
+        self._game_state = game_state
         self._ui_manager = pygame_gui.UIManager((self.SCREEN_WIDTH,self.SCREEN_HEIGHT), 'game/assets/theme.json')
         self._toolbar_buttons = {}
         self._create_toolbar()
         self._mode = GameMode.NORMAL
         self._feedback_label = None
         self._feedback_timer = 0.0
+
+        self._speed = SpeedType.NORMAL
+        self._speed_buttons = {}
+        self._create_speed_controls()
 
     # ── Public ──────────────────────────────────────────────────
 
@@ -94,6 +104,10 @@ class GameWindow:
                 btn.kill()
             self._toolbar_buttons.clear()
             self._create_toolbar()
+            for btn in self._speed_buttons:
+                btn.kill()
+            self._speed_buttons.clear()
+            self._create_speed_controls()
 
         elif event.type == pygame.MOUSEMOTION:
             mx, my = event.pos
@@ -104,6 +118,12 @@ class GameWindow:
             for mode, button in self._toolbar_buttons.items():
                 if event.ui_element == button:
                     self.set_mode(mode)
+                    break
+            for speed, button in self._speed_buttons.items():
+                if event.ui_element == button:
+                    self.set_speed(speed)
+                    break
+
     def handle_input(self) -> None:
         """Process all pending events and continuous key presses."""
     #     for event in pygame.event.get():
@@ -148,6 +168,19 @@ class GameWindow:
     def screen_to_tile(self, pos):
         mx, my = pos
         return self._renderer.screen_to_tile(mx,my,self._camera)
+    
+    def set_speed(self,speed):
+        self._speed = speed
+        for s, btn in self._speed_buttons.items():
+            if s == speed:
+                btn.select()
+            else:
+                btn.unselect()
+        if speed == SpeedType.PAUSE:
+            self._game_state.pause()
+        else:
+            self._game_state.run()
+            self._game_state.set_speed(speed)
 
     def set_mode(self, mode):
         self._mode = mode
@@ -230,3 +263,24 @@ class GameWindow:
             )
             self._toolbar_buttons[mode] = btn
         self._toolbar_buttons[GameMode.NORMAL].select()
+
+    def _create_speed_controls(self):
+        button_w = 50
+        button_h = 40
+        padding = 5
+        times = [SpeedType.PAUSE, SpeedType.NORMAL, SpeedType.FAST, SpeedType.VERY_FAST]
+
+        for i, speed in enumerate(times):
+            rect = pygame.Rect(
+                self._screen.get_size()[0] - (button_w + padding) * (len(times) - i),
+                self._screen.get_size()[1]-70,
+                button_w,
+                button_h
+            )
+            btn = pygame_gui.elements.UIButton(
+                relative_rect=rect,
+                text=speed.label,
+                manager=self._ui_manager
+            )
+            self._speed_buttons[speed] = btn
+        self._speed_buttons[SpeedType.NORMAL].select()
