@@ -4,7 +4,6 @@ Camera — viewport control for panning across the map.
 
 from __future__ import annotations
 
-
 class Camera:
     """
     Tracks the viewport offset so the player can pan around the map.
@@ -83,7 +82,9 @@ class Camera:
 
     def _clamp(self) -> None:
         """Keep the camera within the map boundaries."""
+        bottom_offset = 50
         max_x = max(0, self._map_width_px - self._screen_width)
-        max_y = max(0, self._map_height_px - self._screen_height)
+        # max_y = max(0, self._map_height_px - self._screen_height)
+        max_y = max(0, self._map_height_px - self._screen_height + bottom_offset)
         self._x = max(0.0, min(self._x, float(max_x)))
         self._y = max(0.0, min(self._y, float(max_y)))

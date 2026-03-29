@@ -11,6 +11,8 @@ from src.ui.camera import Camera
 from src.ui.map_renderer import MapRenderer
 from src.ui.sprite_manager import SpriteManager
 from src.ui.game_mode import GameMode
+from src.core.game_state import GameState
+from src.core.SpeedType import SpeedType
 
 class GameWindow:
     """
@@ -28,7 +30,10 @@ class GameWindow:
     HUD_COLOR = (220, 220, 220)
     HUD_BG_COLOR = (30, 30, 40, 180)
 
-    def __init__(self, game_map: Map, terrain: Terrain) -> None:
+    #tool panel
+    BOTTOM_PANEL_HEIGHT = 50
+
+    def __init__(self, game_map: Map, terrain: Terrain,game_state: GameState) -> None:
         pygame.init()
         pygame.display.set_caption(self.TITLE)
 
@@ -60,12 +65,17 @@ class GameWindow:
         # Tile under mouse cursor
         self._hover_tile: tuple[int, int] | None = None
 
+        self._game_state = game_state
         self._ui_manager = pygame_gui.UIManager((self.SCREEN_WIDTH,self.SCREEN_HEIGHT), 'game/assets/theme.json')
         self._toolbar_buttons = {}
         self._create_toolbar()
         self._mode = GameMode.NORMAL
         self._feedback_label = None
         self._feedback_timer = 0.0
+
+        self._speed = SpeedType.NORMAL
+        self._speed_buttons = {}
+        self._create_speed_controls()
 
     # ── Public ──────────────────────────────────────────────────
 
@@ -90,10 +100,17 @@ class GameWindow:
                 (event.w, event.h), pygame.RESIZABLE
             )
             self._camera.update_screen_size(event.w, event.h)
+            self._ui_manager.set_window_resolution((event.w,event.h))
+            self._ui_manager.clear_and_reset()
+
             for btn in self._toolbar_buttons.values():
                 btn.kill()
             self._toolbar_buttons.clear()
             self._create_toolbar()
+            for btn in self._speed_buttons.values():
+                btn.kill()
+            self._speed_buttons.clear()
+            self._create_speed_controls()
 
         elif event.type == pygame.MOUSEMOTION:
             mx, my = event.pos
@@ -104,6 +121,12 @@ class GameWindow:
             for mode, button in self._toolbar_buttons.items():
                 if event.ui_element == button:
                     self.set_mode(mode)
+                    break
+            for speed, button in self._speed_buttons.items():
+                if event.ui_element == button:
+                    self.set_speed(speed)
+                    break
+
     def handle_input(self) -> None:
         """Process all pending events and continuous key presses."""
     #     for event in pygame.event.get():
@@ -140,6 +163,7 @@ class GameWindow:
         # HUD overlay
         self._draw_hud()
 
+        self._draw_bottom_panel_bg()
         self._ui_manager.draw_ui(self._screen)
 
         # pygame.display.flip()
@@ -148,6 +172,19 @@ class GameWindow:
     def screen_to_tile(self, pos):
         mx, my = pos
         return self._renderer.screen_to_tile(mx,my,self._camera)
+    
+    def set_speed(self,speed):
+        self._speed = speed
+        for s, btn in self._speed_buttons.items():
+            if s == speed:
+                btn.select()
+            else:
+                btn.unselect()
+        if speed == SpeedType.PAUSE:
+            self._game_state.pause()
+        else:
+            self._game_state.run()
+            self._game_state.set_speed(speed)
 
     def set_mode(self, mode):
         self._mode = mode
@@ -196,12 +233,22 @@ class GameWindow:
 
         lines.append(f"Map: {self._map.width}×{self._map.height}")
         lines.append("WASD/Arrows to pan | ESC to quit")
+        capital = self._game_state.player_capital  # default to 0 if missing
+        capital = self._game_state.player_capital
+        lines.append(f"Capital: ${capital:,.0f}")  # formatted with commas
 
         # Render text lines with a semi-transparent background
         y_offset = 8
         padding = 4
         for line in lines:
             text_surf = self._font.render(line, True, self.HUD_COLOR)
+            bg_color = self.HUD_BG_COLOR
+            if line.startswith("Capital:"):
+                capital = self._game_state.player_capital
+                if capital <= 0:
+                    bg_color = (200, 0, 0, 180)         # semi-red background
+                elif capital < 1000:
+                    bg_color = (150, 0, 0, 170)         # darker semi-red background
             # Background rect
             bg_rect = pygame.Rect(
                 8 - padding,
@@ -210,19 +257,24 @@ class GameWindow:
                 text_surf.get_height() + padding,
             )
             bg_surface = pygame.Surface(bg_rect.size, pygame.SRCALPHA)
-            bg_surface.fill(self.HUD_BG_COLOR)
+            bg_surface.fill(bg_color)
             self._screen.blit(bg_surface, bg_rect.topleft)
             self._screen.blit(text_surf, (8, y_offset))
             y_offset += text_surf.get_height() + 4
     
     def _create_toolbar(self):
-        button_w = 120
+        button_w = 100
         button_h = 40
         padding = 5
         modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT]
-
+        screen_w, screen_h = self._screen.get_size()
+        # num_buttons = len(modes)
+        # total_width = num_buttons * button_w + (num_buttons - 1) * padding  # total width of toolbar
+        start_x = screen_w//2
+        y = screen_h - self.BOTTOM_PANEL_HEIGHT + (self.BOTTOM_PANEL_HEIGHT - button_h) // 2
+        
         for i, mode in enumerate(modes):
-            rect = pygame.Rect(padding + i * (button_w + padding), self._screen.get_size()[1]-70, button_w, button_h)
+            rect = pygame.Rect(start_x + i * (button_w + padding), y, button_w, button_h)
             btn = pygame_gui.elements.UIButton(
                 relative_rect=rect,
                 text=mode.name,
@@ -230,3 +282,32 @@ class GameWindow:
             )
             self._toolbar_buttons[mode] = btn
         self._toolbar_buttons[GameMode.NORMAL].select()
+
+    def _create_speed_controls(self):
+        button_w = 50
+        button_h = 40
+        padding = 5
+        times = [SpeedType.PAUSE, SpeedType.NORMAL, SpeedType.FAST, SpeedType.VERY_FAST]
+        y = self._screen.get_size()[1] - self.BOTTOM_PANEL_HEIGHT + (self.BOTTOM_PANEL_HEIGHT - button_h) // 2
+        for i, speed in enumerate(times):
+            rect = pygame.Rect(
+                padding + i * (button_w + padding),
+                y,
+                button_w,
+                button_h
+            )
+            btn = pygame_gui.elements.UIButton(
+                relative_rect=rect,
+                text=speed.label,
+                manager=self._ui_manager
+            )
+            self._speed_buttons[speed] = btn
+        self._speed_buttons[SpeedType.NORMAL].select()
+    
+    def _draw_bottom_panel_bg(self):
+        screen_w, screen_h = self._screen.get_size()
+        panel_rect = pygame.Rect(0, screen_h - self.BOTTOM_PANEL_HEIGHT, screen_w, self.BOTTOM_PANEL_HEIGHT)
+
+        s = pygame.Surface(panel_rect.size, pygame.SRCALPHA)
+        s.fill((40, 40, 50, 220))  # semi-transparent dark panel
+        self._screen.blit(s, panel_rect.topleft)
