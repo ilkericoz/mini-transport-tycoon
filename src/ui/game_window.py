@@ -235,12 +235,6 @@ class GameWindow:
         lines.append("WASD/Arrows to pan | ESC to quit")
         capital = self._game_state.player_capital  # default to 0 if missing
         capital = self._game_state.player_capital
-        if capital <= 0:
-            capital_color = (200, 0, 0)  # dark red for bankrupt
-        elif capital < 1000:
-            capital_color = (255, 50, 50)  # warning red
-        else:
-            capital_color = self.HUD_COLOR
         lines.append(f"Capital: ${capital:,.0f}")  # formatted with commas
 
         # Render text lines with a semi-transparent background
