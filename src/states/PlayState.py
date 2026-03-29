@@ -6,13 +6,13 @@ from src.ui.game_mode import GameMode
 class PlayState(State):
     def __init__(self, game,screen_size=(1024, 768)):
         super().__init__(game)
-        # self._build_mode = False
         self.screen_size=screen_size
-        # self.manager = pygame_gui.UIManager(screen_size, 'game/assets/theme.json')
-        # self._create_buttons()
         self._hover_tile = None
-        # self._feedback_label = None
-        # self._feedback_timer = 0.0
+
+        # Drag-to-build state
+        self._drag_start = None       # (tile_x, tile_y) where drag began
+        self._drag_tiles = []         # list of (tile_x, tile_y) in the drag path
+        self._is_dragging = False
 
     def handle_event(self, event):
         self.game._window.handle_event(event)
@@ -21,6 +21,8 @@ class PlayState(State):
         if event.type == pygame.MOUSEMOTION:
             if mode == GameMode.ROAD_BUILD:
                 self._hover_tile = self.game._window.screen_to_tile(event.pos)
+                if self._is_dragging and self._drag_start:
+                    self._update_drag_path()
             else:
                 self._hover_tile = None
 
@@ -29,77 +31,102 @@ class PlayState(State):
                 return
             if event.button == 1 and self._hover_tile:
                 if mode == GameMode.ROAD_BUILD:
-                    self.place_road(event.pos)
+                    self._drag_start = self._hover_tile
+                    self._is_dragging = True
+                    self._drag_tiles = [self._hover_tile]
+
+        elif event.type == pygame.MOUSEBUTTONUP:
+            if event.button == 1 and self._is_dragging:
+                if mode == GameMode.ROAD_BUILD:
+                    self._place_drag_roads()
+                self._is_dragging = False
+                self._drag_start = None
+                self._drag_tiles = []
 
 
     def update(self, dt):
         self.game._window.handle_input()
         self.game._game_state.tick(dt)
         self.game._window.update(dt)
-        # if self._feedback_label:
-        #     self._feedback_timer -= dt
-        #     if self._feedback_timer <=0:
-        #         self._feedback_label.kill()
-        #         self._feedback_label = None
 
     def render(self, screen):
         self.game._window.render()
         mode = self.game._window.mode
-        if mode == GameMode.ROAD_BUILD and self._hover_tile:
-            tile_x, tile_y = self._hover_tile
+        if mode == GameMode.ROAD_BUILD:
             ts = MapRenderer.TILE_SIZE
             cam_x, cam_y = self.game._window._camera.get_offset()
-            sx = tile_x * ts - cam_x
-            sy = tile_y * ts - cam_y
-            tile = self.game._map.get_tile(tile_x, tile_y)
-            if self.game._terrain.can_build(tile):
-                color = (255, 255, 0, 100)
-            else:
-                color = (255, 0, 0, 100)
-            hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
-            hover_surf.fill(color)
-            screen.blit(hover_surf, (sx, sy))
-        # self.manager.draw_ui(screen)
-        
-    # def _create_buttons(self):
-    #     self.road_button = pygame_gui.elements.UIButton(
-    #         relative_rect=pygame.Rect(0, self.screen_size[1]-100, 150, 50),
-    #         text="Build Road",
-    #         manager=self.manager
-    #     )
 
-    # def toggle_road_mode(self):
-    #     self._build_mode = not self._build_mode
-    #     if self._build_mode:
-    #         self.road_button.select()
-    #     else:
-    #         self.road_button.unselect()
-    #     print("Road mode ",self._build_mode)
+            if self._is_dragging and self._drag_tiles:
+                # Show drag preview for all tiles in the path
+                for tx, ty in self._drag_tiles:
+                    sx = int(tx * ts - cam_x)
+                    sy = int(ty * ts - cam_y)
+                    tile = self.game._map.get_tile(tx, ty)
+                    if tile and self.game._terrain.can_build(tile) and not tile.has_road:
+                        color = (0, 255, 0, 100)  # green = valid
+                    else:
+                        color = (255, 0, 0, 100)  # red = invalid
+                    hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
+                    hover_surf.fill(color)
+                    screen.blit(hover_surf, (sx, sy))
+            elif self._hover_tile:
+                # Single tile hover highlight
+                tile_x, tile_y = self._hover_tile
+                sx = int(tile_x * ts - cam_x)
+                sy = int(tile_y * ts - cam_y)
+                tile = self.game._map.get_tile(tile_x, tile_y)
+                if tile and self.game._terrain.can_build(tile):
+                    color = (255, 255, 0, 100)
+                else:
+                    color = (255, 0, 0, 100)
+                hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
+                hover_surf.fill(color)
+                screen.blit(hover_surf, (sx, sy))
 
-    # def show_feedback_label(self, text,duration=2.0):
-    #     if self._feedback_label:
-    #         self._feedback_label.kill()
-    #     rect = pygame.Rect(self.screen_size[0]//2-150,self.screen_size[1]//2,300,40)
-    #     self._feedback_label = pygame_gui.elements.UILabel(relative_rect=rect,text=text, manager=self.manager)
-    #     self._feedback_timer=duration
 
-    def place_road(self, mouse_pos):
-        tile_x, tile_y = self.game._window.screen_to_tile(mouse_pos)
-        tile = self.game._map.get_tile(tile_x, tile_y)
-        if not tile:
+    def _update_drag_path(self):
+        """Build a straight line (horizontal or vertical) from drag start to hover tile."""
+        if not self._drag_start or not self._hover_tile:
             return
-        if self.game._terrain.can_build(tile):
-            result = self.game._game_state.place_road(tile_x, tile_y)
+        sx, sy = self._drag_start
+        ex, ey = self._hover_tile
+        dx = ex - sx
+        dy = ey - sy
 
+        tiles = []
+        # Pick the dominant axis (longer distance)
+        if abs(dx) >= abs(dy):
+            # Horizontal line
+            step = 1 if dx >= 0 else -1
+            for x in range(sx, ex + step, step):
+                tiles.append((x, sy))
+        else:
+            # Vertical line
+            step = 1 if dy >= 0 else -1
+            for y in range(sy, ey + step, step):
+                tiles.append((sx, y))
+        self._drag_tiles = tiles
+
+    def _place_drag_roads(self):
+        """Place roads along the entire drag path."""
+        placed = 0
+        last_error = None
+        for tx, ty in self._drag_tiles:
+            tile = self.game._map.get_tile(tx, ty)
+            if not tile:
+                continue
+            if tile.has_road:
+                continue
+            result = self.game._game_state.place_road(tx, ty)
             if result == PlaceRoadResult.SUCCESS:
-                print(f"Built road at {tile_x}, {tile_y}")
-                # self.game._window.show_feedback_label(f"Built road at {tile_x}, {tile_y}")
-
+                placed += 1
             elif result == PlaceRoadResult.INSUFFICIENT_FUNDS:
-                self.game._window.show_feedback_label("Not enough money")
+                last_error = "Not enough money"
+                break  # Stop placing if out of money
+            else:
+                last_error = result.value
 
-            elif result == PlaceRoadResult.TERRAIN_TOO_STEEP:
-                self.game._window.show_feedback_label("Terrain too steep")
-
-            elif result == PlaceRoadResult.TILE_OCCUPIED:
-                self.game._window.show_feedback_label("Tile occupied")
+        if placed > 0:
+            self.game._window.show_feedback_label(f"Built {placed} road(s)")
+        elif last_error:
+            self.game._window.show_feedback_label(last_error)
