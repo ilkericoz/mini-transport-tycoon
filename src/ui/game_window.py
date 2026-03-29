@@ -234,6 +234,13 @@ class GameWindow:
         lines.append(f"Map: {self._map.width}×{self._map.height}")
         lines.append("WASD/Arrows to pan | ESC to quit")
         capital = self._game_state.player_capital  # default to 0 if missing
+        capital = self._game_state.player_capital
+        if capital <= 0:
+            capital_color = (200, 0, 0)  # dark red for bankrupt
+        elif capital < 1000:
+            capital_color = (255, 50, 50)  # warning red
+        else:
+            capital_color = self.HUD_COLOR
         lines.append(f"Capital: ${capital:,.0f}")  # formatted with commas
 
         # Render text lines with a semi-transparent background
@@ -241,6 +248,13 @@ class GameWindow:
         padding = 4
         for line in lines:
             text_surf = self._font.render(line, True, self.HUD_COLOR)
+            bg_color = self.HUD_BG_COLOR
+            if line.startswith("Capital:"):
+                capital = self._game_state.player_capital
+                if capital <= 0:
+                    bg_color = (200, 0, 0, 180)         # semi-red background
+                elif capital < 1000:
+                    bg_color = (150, 0, 0, 170)         # darker semi-red background
             # Background rect
             bg_rect = pygame.Rect(
                 8 - padding,
@@ -249,7 +263,7 @@ class GameWindow:
                 text_surf.get_height() + padding,
             )
             bg_surface = pygame.Surface(bg_rect.size, pygame.SRCALPHA)
-            bg_surface.fill(self.HUD_BG_COLOR)
+            bg_surface.fill(bg_color)
             self._screen.blit(bg_surface, bg_rect.topleft)
             self._screen.blit(text_surf, (8, y_offset))
             y_offset += text_surf.get_height() + 4
