@@ -52,10 +52,37 @@ class MapRenderer:
         "steel_mill": (100, 100, 120),  # steel gray
     }
 
+    ROAD_UP = 1
+    ROAD_RIGHT = 2
+    ROAD_DOWN = 4
+    ROAD_LEFT = 8
+
+    # The current road sheet loader exposes a compact set of base road shapes.
+    # Rotate those bases to cover the remaining masks.
+    ROAD_SPRITE_VARIANTS: dict[int, tuple[int, int, int]] = {
+        0: (0, 0, 0),
+        ROAD_UP: (0, 1, 0),
+        ROAD_RIGHT: (0, 0, 0),
+        ROAD_DOWN: (0, 1, 0),
+        ROAD_LEFT: (0, 0, 0),
+        ROAD_UP | ROAD_DOWN: (0, 1, 0),
+        ROAD_LEFT | ROAD_RIGHT: (0, 0, 0),
+        ROAD_UP | ROAD_RIGHT: (0, 2, 0),
+        ROAD_RIGHT | ROAD_DOWN: (0, 2, 270),
+        ROAD_DOWN | ROAD_LEFT: (0, 2, 180),
+        ROAD_LEFT | ROAD_UP: (0, 2, 90),
+        ROAD_UP | ROAD_RIGHT | ROAD_DOWN: (1, 2, 0),
+        ROAD_RIGHT | ROAD_DOWN | ROAD_LEFT: (1, 2, 270),
+        ROAD_DOWN | ROAD_LEFT | ROAD_UP: (1, 2, 180),
+        ROAD_LEFT | ROAD_UP | ROAD_RIGHT: (1, 2, 90),
+        ROAD_UP | ROAD_RIGHT | ROAD_DOWN | ROAD_LEFT: (1, 3, 0),
+    }
+
     def __init__(self, game_map: Map, sprite_manager: SpriteManager) -> None:
         self._map = game_map
         self._sprite_manager = sprite_manager
         self._label_font: pygame.font.Font | None = None
+        self._road_sprite_cache: dict[int, pygame.Surface | None] = {}
 
     # ── Public ──────────────────────────────────────────────────
 
@@ -89,15 +116,10 @@ class MapRenderer:
 
                 # Draw road if present
                 if tile.has_road:
-                    # Just an example using the first frame of roads.png
-                    road_sprite = self._sprite_manager.get_sprite("roads", 0, 0)
+                    road_mask = self._get_road_mask(x, y)
+                    road_sprite = self._get_road_sprite(road_mask)
                     if road_sprite:
-                        ##rescale road
-                        ts = MapRenderer.TILE_SIZE
-                        road_sprite_scaled = pygame.transform.scale(road_sprite, (ts, ts))
-                        surface.blit(road_sprite_scaled, (sx, sy))
-                        ##
-                        # surface.blit(road_sprite, (sx, sy))
+                        surface.blit(road_sprite, (sx, sy))
 
                 # Draw occupant if present
                 occ = tile.occupant
@@ -133,6 +155,43 @@ class MapRenderer:
         tile_x = int((screen_x + cam_x) // self.TILE_SIZE)
         tile_y = int((screen_y + cam_y) // self.TILE_SIZE)
         return (tile_x, tile_y)
+
+    def _get_road_mask(self, x: int, y: int) -> int:
+        """Return the 4-direction road adjacency mask for the tile at (x, y)."""
+        mask = 0
+        if self._has_road(x, y - 1):
+            mask |= self.ROAD_UP
+        if self._has_road(x + 1, y):
+            mask |= self.ROAD_RIGHT
+        if self._has_road(x, y + 1):
+            mask |= self.ROAD_DOWN
+        if self._has_road(x - 1, y):
+            mask |= self.ROAD_LEFT
+        return mask
+
+    def _has_road(self, x: int, y: int) -> bool:
+        tile = self._map.get_tile(x, y)
+        return tile is not None and tile.has_road
+
+    def _get_road_sprite_variant(self, mask: int) -> tuple[int, int, int]:
+        return self.ROAD_SPRITE_VARIANTS.get(mask, self.ROAD_SPRITE_VARIANTS[0])
+
+    def _get_road_sprite(self, mask: int) -> pygame.Surface | None:
+        if mask in self._road_sprite_cache:
+            return self._road_sprite_cache[mask]
+
+        row, col, rotation = self._get_road_sprite_variant(mask)
+        road_sprite = self._sprite_manager.get_sprite("roads", row, col)
+        if road_sprite is None:
+            self._road_sprite_cache[mask] = None
+            return None
+
+        if rotation:
+            road_sprite = pygame.transform.rotate(road_sprite, rotation)
+
+        road_sprite = pygame.transform.scale(road_sprite, (self.TILE_SIZE, self.TILE_SIZE))
+        self._road_sprite_cache[mask] = road_sprite
+        return road_sprite
 
     # ── Private — city / facility rendering ───────────────────
 
