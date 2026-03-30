@@ -49,7 +49,6 @@ class PauseState(State):
             elif event.ui_element == self._btn_save:
                 self._save_game()
             elif event.ui_element == self._btn_quit:
-                from src.states.MainMenuState import MainMenuState
                 self.game.reset()
 
     def update(self, dt) -> None:
@@ -89,5 +88,5 @@ class PauseState(State):
         os.makedirs(SAVE_DIR, exist_ok=True)
         filepath = os.path.join(SAVE_DIR, "savegame.json")
         self.game._game_state.save_game_state(filepath)
-        self.game._window.show_feedback_label(f"Game saved!", 2.0)
+        self.game._window.show_feedback_label("Game saved!", 2.0)
         self._resume()
