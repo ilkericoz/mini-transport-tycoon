@@ -3,6 +3,8 @@ from src.core.game_state import PlaceRoadResult
 from src.ui.map_renderer import MapRenderer
 from src.states.State import State
 from src.ui.game_mode import GameMode
+
+
 class PlayState(State):
     def __init__(self, game,screen_size:tuple[int,int]=(1024, 768)):
         super().__init__(game)
@@ -13,6 +15,7 @@ class PlayState(State):
         self._drag_start = None       # (tile_x, tile_y) where drag began
         self._drag_tiles = []         # list of (tile_x, tile_y) in the drag path
         self._is_dragging = False
+        self._build_preview_cache: dict[bool, pygame.Surface] = {}
 
     def handle_event(self, event) -> None:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
@@ -97,29 +100,11 @@ class PlayState(State):
             if self._is_dragging and self._drag_tiles:
                 # Show drag preview for all tiles in the path
                 for tx, ty in self._drag_tiles:
-                    sx = int(tx * ts - cam_x)
-                    sy = int(ty * ts - cam_y)
-                    tile = self.game._map.get_tile(tx, ty)
-                    if tile and self.game._terrain.can_build(tile) and not tile.has_road:
-                        color = (0, 255, 0, 100)  # green = valid
-                    else:
-                        color = (255, 0, 0, 100)  # red = invalid
-                    hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
-                    hover_surf.fill(color)
-                    screen.blit(hover_surf, (sx, sy))
+                    self._draw_build_preview(screen, tx, ty, cam_x, cam_y, ts)
             elif self._hover_tile:
                 # Single tile hover highlight
                 tile_x, tile_y = self._hover_tile
-                sx = int(tile_x * ts - cam_x)
-                sy = int(tile_y * ts - cam_y)
-                tile = self.game._map.get_tile(tile_x, tile_y)
-                if tile and self.game._terrain.can_build(tile):
-                    color = (0, 255, 0, 100)
-                else:
-                    color = (255, 0, 0, 100)
-                hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
-                hover_surf.fill(color)
-                screen.blit(hover_surf, (sx, sy))
+                self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
 
 
     def _update_drag_path(self) -> None:
@@ -169,3 +154,37 @@ class PlayState(State):
             self.game._window.show_feedback_label(f"Built {placed} road(s)")
         elif last_error:
             self.game._window.show_feedback_label(last_error)
+
+    def _draw_build_preview(
+        self,
+        screen: pygame.Surface,
+        tile_x: int,
+        tile_y: int,
+        cam_x: float,
+        cam_y: float,
+        tile_size: int,
+    ) -> None:
+        sx = int(tile_x * tile_size - cam_x)
+        sy = int(tile_y * tile_size - cam_y)
+        tile = self.game._map.get_tile(tile_x, tile_y)
+        is_valid = tile is not None and self.game._terrain.can_build(tile)
+        screen.blit(self._get_build_preview_surface(tile_size, is_valid), (sx, sy))
+
+    def _get_build_preview_surface(
+        self,
+        tile_size: int,
+        is_valid: bool,
+    ) -> pygame.Surface:
+        if is_valid in self._build_preview_cache:
+            return self._build_preview_cache[is_valid]
+
+        preview = pygame.Surface((tile_size, tile_size), pygame.SRCALPHA)
+        if is_valid:
+            preview.fill((84, 196, 102, 42))
+            pygame.draw.rect(preview, (116, 228, 134, 188), preview.get_rect(), 3)
+        else:
+            preview.fill((196, 92, 92, 42))
+            pygame.draw.rect(preview, (228, 124, 124, 188), preview.get_rect(), 3)
+
+        self._build_preview_cache[is_valid] = preview
+        return preview
