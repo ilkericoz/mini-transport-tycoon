@@ -15,6 +15,12 @@ class PlayState(State):
         self._is_dragging = False
 
     def handle_event(self, event) -> None:
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            from src.states.PauseState import PauseState
+            self.game._game_state.pause()
+            self.game.change_state(PauseState(self.game, self))
+            return
+
         self.game._window.handle_event(event)
 
         mode = self.game._window.mode
@@ -32,6 +38,31 @@ class PlayState(State):
             if event.button == 1 and self.game._window.handle_minimap_click(event.pos):
                 self._hover_tile = None
                 return
+
+            tile_pos = self.game._window.screen_to_tile(event.pos)
+            if mode == GameMode.TERRAFORM and tile_pos:
+                tx, ty = tile_pos
+                if event.button == 1:
+                    result = self.game._game_state.terraform_raise(tx, ty)
+                elif event.button == 3:
+                    result = self.game._game_state.terraform_lower(tx, ty)
+                else:
+                    result = None
+                if result and result != "success":
+                    self.game._window.show_feedback_label(result)
+                elif result == "success":
+                    self.game._window.show_feedback_label("Terraformed!", 1.0)
+                return
+
+            if mode == GameMode.DEMOLISH and tile_pos and event.button == 1:
+                tx, ty = tile_pos
+                result = self.game._game_state.demolish_road(tx, ty)
+                if result != "success":
+                    self.game._window.show_feedback_label(result)
+                else:
+                    self.game._window.show_feedback_label("Road demolished", 1.0)
+                return
+
             if event.button == 1 and self._hover_tile:
                 if mode == GameMode.ROAD_BUILD:
                     self._drag_start = self._hover_tile
@@ -51,6 +82,10 @@ class PlayState(State):
         self.game._window.handle_input()
         self.game._game_state.tick(dt)
         self.game._window.update(dt)
+
+        if self.game._game_state.is_over:
+            from src.states.GameOverState import GameOverState
+            self.game.change_state(GameOverState(self.game))
 
     def render(self, screen) -> None:
         self.game._window.render()

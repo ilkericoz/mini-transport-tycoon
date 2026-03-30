@@ -151,6 +151,10 @@ class MapRenderer:
                 # Draw road if present
                 if tile.has_road:
                     road_mask = self._get_road_mask(x, y)
+                    if road_mask != 0:
+                        self._last_road_mask[(x, y)] = road_mask
+                    else:
+                        road_mask = self._last_road_mask.get((x, y), 0)
                     road_sprite = self._get_road_sprite(road_mask)
                     if road_sprite:
                         surface.blit(road_sprite, (sx, sy))
