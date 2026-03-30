@@ -79,7 +79,7 @@ class PlayState(State):
                 sy = int(tile_y * ts - cam_y)
                 tile = self.game._map.get_tile(tile_x, tile_y)
                 if tile and self.game._terrain.can_build(tile):
-                    color = (255, 255, 0, 100)
+                    color = (0, 255, 0, 100)
                 else:
                     color = (255, 0, 0, 100)
                 hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
