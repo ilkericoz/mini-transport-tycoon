@@ -97,10 +97,6 @@ class GameWindow:
         if event.type == pygame.QUIT:
             self._running = False
 
-        elif event.type == pygame.KEYDOWN:
-            if event.key == pygame.K_ESCAPE:
-                self._running = False
-
         elif event.type == pygame.VIDEORESIZE:
             self._screen = pygame.display.set_mode(
                 (event.w, event.h), pygame.RESIZABLE

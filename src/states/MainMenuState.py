@@ -1,11 +1,16 @@
+import os
 import pygame
 import pygame_gui
 from src.states.State import State
 from src.states.PlayState import PlayState
+
+SAVE_DIR = "saves"
+
+
 class MainMenuState(State):
-    def __init__(self, game,screen_size:tuple[int,int]=(1024, 768)):
+    def __init__(self, game, screen_size: tuple[int, int] = (1024, 768)):
         super().__init__(game)
-        self.screen_size=screen_size
+        self.screen_size = screen_size
         self.manager = pygame_gui.UIManager(screen_size, 'game/assets/theme.json')
         self.buttons = self.create_buttons()
         background = pygame.image.load("game/assets/images/bg.png").convert()
@@ -19,10 +24,17 @@ class MainMenuState(State):
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
             if event.ui_element == self.buttons[0]:
                 self.game.change_state(PlayState(self.game))
+            elif event.ui_element == self.buttons[1]:
+                self._load_game()
             elif event.ui_element == self.buttons[2]:
-                print("exit")
                 pygame.quit()
                 exit()
+
+    def _load_game(self) -> None:
+        filepath = os.path.join(SAVE_DIR, "savegame.json")
+        if not os.path.exists(filepath):
+            return
+        self.game.load_game(filepath)
     
 
     def update(self, dt) -> None:

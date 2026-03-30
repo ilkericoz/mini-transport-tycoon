@@ -152,6 +152,41 @@ class GameState:
         self._check_bankruptcy()
         return True
 
+    def terraform_raise(self, x: int, y: int) -> str:
+        """Raise terrain at (x, y) if affordable and valid."""
+        tile = self._map.get_tile(x, y)
+        if tile is None:
+            return "Invalid tile"
+        if not self.spend(self._terraform_raise_cost):
+            return "Insufficient funds"
+        if not self._terrain.terraform_raise(tile):
+            self._player_capital += self._terraform_raise_cost  # refund
+            return "Cannot raise here"
+        return "success"
+
+    def terraform_lower(self, x: int, y: int) -> str:
+        """Lower terrain at (x, y) if affordable and valid."""
+        tile = self._map.get_tile(x, y)
+        if tile is None:
+            return "Invalid tile"
+        if not self.spend(self._terraform_lower_cost):
+            return "Insufficient funds"
+        if not self._terrain.terraform_lower(tile):
+            self._player_capital += self._terraform_lower_cost  # refund
+            return "Cannot lower here"
+        return "success"
+
+    def demolish_road(self, x: int, y: int) -> str:
+        """Remove a road from tile (x, y)."""
+        tile = self._map.get_tile(x, y)
+        if tile is None:
+            return "Invalid tile"
+        if not tile.has_road:
+            return "No road here"
+        tile.has_road = False
+        self._built_roads = [r for r in self._built_roads if r != [x, y]]
+        return "success"
+
     def place_road(self, x: int, y: int) -> PlaceRoadResult:
         """Place a road when the tile is empty, buildable, and affordable."""
         tile = self._map.get_tile(x, y)
