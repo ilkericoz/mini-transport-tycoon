@@ -46,26 +46,15 @@ class Terrain:
                 return False
         return True
 
-    def terraform_raise(self, tile: Tile) -> bool:
-        """
-        Raise tile height by 1.
-        Returns True if successful, False if constraint violated.
-        """
+    def can_terraform_raise(self, tile: Tile) -> bool:
+        """Return True when the tile can be raised by one level."""
         if not tile.is_empty():
             return False
 
-        new_height = tile.height + 1
-        if not self._validate_height_constraint(tile, new_height):
-            return False
+        return self._validate_height_constraint(tile, tile.height + 1)
 
-        tile.height = new_height
-        return True
-
-    def terraform_lower(self, tile: Tile) -> bool:
-        """
-        Lower tile height by 1.
-        Returns True if successful, False if constraint violated.
-        """
+    def can_terraform_lower(self, tile: Tile) -> bool:
+        """Return True when the tile can be lowered by one level."""
         if not tile.is_empty():
             return False
 
@@ -73,10 +62,28 @@ class Terrain:
         if new_height < 0:
             return False
 
-        if not self._validate_height_constraint(tile, new_height):
+        return self._validate_height_constraint(tile, new_height)
+
+    def terraform_raise(self, tile: Tile) -> bool:
+        """
+        Raise tile height by 1.
+        Returns True if successful, False if constraint violated.
+        """
+        if not self.can_terraform_raise(tile):
             return False
 
-        tile.height = new_height
+        tile.height += 1
+        return True
+
+    def terraform_lower(self, tile: Tile) -> bool:
+        """
+        Lower tile height by 1.
+        Returns True if successful, False if constraint violated.
+        """
+        if not self.can_terraform_lower(tile):
+            return False
+
+        tile.height -= 1
         return True
 
     def validate_height_constraint(self, tile: Tile) -> bool:

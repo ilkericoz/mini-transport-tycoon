@@ -53,7 +53,7 @@ class GameWindow:
         self._sprite_manager.load_sheet("city", "game/assets/images/city.png", 46, 46)
         self._sprite_manager.load_sheet("factory", "game/assets/images/factory.png", 92, 93)
 
-        self._renderer = MapRenderer(game_map, self._sprite_manager)
+        self._renderer = MapRenderer(game_map, self._sprite_manager, terrain)
         self._camera = Camera(
             map_width_px=game_map.width * MapRenderer.TILE_SIZE,
             map_height_px=game_map.height * MapRenderer.TILE_SIZE,
@@ -158,7 +158,7 @@ class GameWindow:
         self._screen.fill(self.BG_COLOR)
 
         # Map tiles
-        self._renderer.render(self._screen, self._camera)
+        self._renderer.render(self._screen, self._camera, self._mode)
         self._minimap.render(self._screen)
 
         # HUD overlay
