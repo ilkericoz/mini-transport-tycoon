@@ -1,0 +1,216 @@
+"""Persistence - save and load game state with SQLite."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+from src.core.game_state import GameState
+
+
+class Persistence:
+    """SQLite-backed persistence for ``GameState``."""
+
+    def save_state(self, state: GameState, filepath: str) -> None:
+        """Write the provided state to an SQLite database."""
+        path = Path(filepath)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = state.to_dict()
+
+        with sqlite3.connect(path) as connection:
+            connection.execute("PRAGMA foreign_keys = ON")
+            self._create_schema(connection)
+            self._replace_game_state(connection, payload)
+            self._replace_tiles(connection, payload["map"]["tiles"])
+            connection.commit()
+
+    def load_state(self, filepath: str) -> GameState:
+        """Read a saved state from an SQLite database."""
+        path = Path(filepath)
+        with sqlite3.connect(path) as connection:
+            connection.row_factory = sqlite3.Row
+            state_row = connection.execute(
+                """
+                SELECT
+                    player_capital,
+                    owned_vehicles_json,
+                    built_roads_json,
+                    demands_json,
+                    running,
+                    speed,
+                    is_over,
+                    map_width,
+                    map_height
+                FROM game_state
+                WHERE id = 1
+                """
+            ).fetchone()
+            if state_row is None:
+                raise ValueError(f"No saved game state found in {filepath}")
+
+            tile_rows = connection.execute(
+                """
+                SELECT x, y, height, has_road, occupant_type
+                FROM tile
+                WHERE game_state_id = 1
+                ORDER BY y, x
+                """
+            ).fetchall()
+
+        payload = {
+            "player_capital": int(state_row["player_capital"]),
+            "owned_vehicles": json.loads(state_row["owned_vehicles_json"]),
+            "built_roads": json.loads(state_row["built_roads_json"]),
+            "demands": json.loads(state_row["demands_json"]),
+            "running": bool(state_row["running"]),
+            "speed": state_row["speed"],
+            "is_over": bool(state_row["is_over"]),
+            "map": {
+                "width": int(state_row["map_width"]),
+                "height": int(state_row["map_height"]),
+                "tiles": self._build_tile_payload(
+                    width=int(state_row["map_width"]),
+                    height=int(state_row["map_height"]),
+                    tile_rows=tile_rows,
+                ),
+            },
+        }
+        return GameState.from_dict(payload)
+
+    @staticmethod
+    def _create_schema(connection: sqlite3.Connection) -> None:
+        connection.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS game_state (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                player_capital INTEGER NOT NULL,
+                owned_vehicles_json TEXT NOT NULL,
+                built_roads_json TEXT NOT NULL,
+                demands_json TEXT NOT NULL,
+                running INTEGER NOT NULL,
+                speed TEXT NOT NULL,
+                is_over INTEGER NOT NULL,
+                map_width INTEGER NOT NULL,
+                map_height INTEGER NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS tile (
+                game_state_id INTEGER NOT NULL,
+                x INTEGER NOT NULL,
+                y INTEGER NOT NULL,
+                height REAL NOT NULL,
+                has_road INTEGER NOT NULL,
+                occupant_type TEXT,
+                PRIMARY KEY (game_state_id, x, y),
+                FOREIGN KEY (game_state_id) REFERENCES game_state(id) ON DELETE CASCADE
+            );
+            """
+        )
+
+    @staticmethod
+    def _replace_game_state(
+        connection: sqlite3.Connection,
+        payload: dict[str, object],
+    ) -> None:
+        map_payload = payload["map"]
+        connection.execute("DELETE FROM tile WHERE game_state_id = 1")
+        connection.execute("DELETE FROM game_state WHERE id = 1")
+        connection.execute(
+            """
+            INSERT INTO game_state (
+                id,
+                player_capital,
+                owned_vehicles_json,
+                built_roads_json,
+                demands_json,
+                running,
+                speed,
+                is_over,
+                map_width,
+                map_height
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                1,
+                payload["player_capital"],
+                json.dumps(payload["owned_vehicles"]),
+                json.dumps(payload["built_roads"]),
+                json.dumps(payload["demands"]),
+                int(bool(payload["running"])),
+                payload["speed"],
+                int(bool(payload["is_over"])),
+                map_payload["width"],
+                map_payload["height"],
+            ),
+        )
+
+    @staticmethod
+    def _replace_tiles(
+        connection: sqlite3.Connection,
+        tile_rows: list[list[dict[str, object]]],
+    ) -> None:
+        serialized_tiles = []
+        for row in tile_rows:
+            for tile in row:
+                occupant = tile["occupant"]
+                serialized_tiles.append(
+                    (
+                        1,
+                        tile["x"],
+                        tile["y"],
+                        tile["height"],
+                        int(bool(tile["has_road"])),
+                        None if occupant is None else occupant["type"],
+                    )
+                )
+
+        connection.executemany(
+            """
+            INSERT INTO tile (
+                game_state_id,
+                x,
+                y,
+                height,
+                has_road,
+                occupant_type
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            serialized_tiles,
+        )
+
+    @staticmethod
+    def _build_tile_payload(
+        *,
+        width: int,
+        height: int,
+        tile_rows: list[sqlite3.Row],
+    ) -> list[list[dict[str, object]]]:
+        tiles_by_position = {(int(row["x"]), int(row["y"])): row for row in tile_rows}
+        payload_rows: list[list[dict[str, object]]] = []
+
+        for y in range(height):
+            row_payload: list[dict[str, object]] = []
+            for x in range(width):
+                row = tiles_by_position.get((x, y))
+                if row is None:
+                    raise ValueError(
+                        f"Incomplete save data: missing tile at ({x}, {y})"
+                    )
+                occupant_type = row["occupant_type"]
+                row_payload.append(
+                    {
+                        "x": x,
+                        "y": y,
+                        "height": float(row["height"]),
+                        "has_road": bool(row["has_road"]),
+                        "occupant": (
+                            None
+                            if occupant_type is None
+                            else {"type": occupant_type, "x": x, "y": y}
+                        ),
+                    }
+                )
+            payload_rows.append(row_payload)
+
+        return payload_rows

@@ -1,0 +1,92 @@
+import os
+import pygame
+import pygame_gui
+from src.states.State import State
+from src.states.PlayState import PlayState
+
+SAVE_DIR = "saves"
+
+
+class MainMenuState(State):
+    def __init__(self, game, screen_size: tuple[int, int] = (1024, 768)):
+        super().__init__(game)
+        self.screen_size = screen_size
+        self.manager = pygame_gui.UIManager(screen_size, 'game/assets/theme.json')
+        self.buttons = self.create_buttons()
+        background = pygame.image.load("game/assets/images/bg.png").convert()
+        self.background = pygame.transform.scale(background, (screen_size[0], screen_size[1]))
+        self._bg_scaled = None
+        self._bg_size = (0, 0)
+
+    def handle_event(self, event) -> None:
+        self.manager.process_events(event)
+
+        if event.type == pygame_gui.UI_BUTTON_PRESSED:
+            if event.ui_element == self.buttons[0]:
+                self.game.change_state(PlayState(self.game))
+            elif event.ui_element == self.buttons[1]:
+                self._load_game()
+            elif event.ui_element == self.buttons[2]:
+                pygame.quit()
+                exit()
+
+    def _load_game(self) -> None:
+        filepath = os.path.join(SAVE_DIR, "savegame.json")
+        if not os.path.exists(filepath):
+            return
+        self.game.load_game(filepath)
+    
+
+    def update(self, dt) -> None:
+        self.manager.update(dt)
+
+    def render(self, screen) -> None:
+        current_size = screen.get_size()
+
+        if self._bg_scaled is None or current_size != self._bg_size:
+            self._bg_scaled = pygame.transform.scale(self.background, current_size)
+            self._bg_size = current_size
+        screen.blit(self._bg_scaled, (0, 0))
+        self._update_layout(screen)
+        font = pygame.font.Font(None, 64)
+        title = font.render("Mini Transport Tycoon", True, (255, 255, 255))
+        text_rect = title.get_rect(center=(current_size[0] // 2, 200))
+        screen.blit(title, text_rect)
+        self.manager.draw_ui(screen)
+
+    def create_buttons(self) -> None:
+        center_screen = (self.screen_size[0]//2,self.screen_size[1]//2)
+        button_width = 200
+        button_height = 50
+        button_spacing = 20
+        main_menu_buttons_names = ['New Game','Load Game','Exit']
+        buttons=[]
+        for i, text in enumerate(main_menu_buttons_names):
+            rect = pygame.Rect(0, 0, button_width, button_height)
+            rect.centerx = center_screen[0]
+            rect.y = center_screen[1] + i * (button_height + button_spacing)
+
+            button = pygame_gui.elements.UIButton(
+                relative_rect=rect,
+                text=text,
+                manager=self.manager
+            )
+            buttons.append(button)
+        return buttons
+
+    def _update_layout(self, screen) -> None:
+        width, height = screen.get_size()
+
+        center_x = width // 2
+        center_y = height // 2
+
+        button_width = 200
+        button_height = 50
+        spacing = 20
+
+        for i, button in enumerate(self.buttons):
+            button.set_relative_position((
+                center_x - button_width // 2,
+                center_y + i * (button_height + spacing)
+            ))
+    

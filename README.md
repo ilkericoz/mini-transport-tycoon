@@ -8,13 +8,44 @@ The goal of the game is to organize road freight and passenger transport between
  
 ---
  
-# 👥 Team Members
- 
+# Team Members
+
 | Name |
-| **Taiga Mizutani** |
-| **Hrabilina Marharyta** |
-| **Icoz Ilker** |
-| **Adilov Timur** |
+|------|
+| Taiga Mizutani |
+| Hrabilina Marharyta |
+| Icoz Ilker |
+
+---
+
+# How to Run
+
+## Requirements
+- Python 3.12+
+- pip
+
+## Setup
+```bash
+pip install -r requirements.txt
+```
+
+## Run the game
+```bash
+python -m src.main
+```
+
+## Run tests
+```bash
+python -m pytest tests/ -v
+```
+
+## Controls
+- **WASD / Arrow keys** — pan the map
+- **ESC** — pause menu
+- **Left click** — build / terraform raise / demolish (depending on mode)
+- **Right click** — terraform lower (in terraform mode)
+- **Minimap click** — jump camera to location
+
 ---
  
 # 🧰 Tech Stack

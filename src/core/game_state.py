@@ -1,0 +1,334 @@
+"""GameState - runtime simulation state, persistence hooks, and road placement."""
+
+from __future__ import annotations
+
+from enum import Enum
+from typing import Any
+
+from src.core.SpeedType import SpeedType
+from src.core.map import Map
+from src.core.terrain import Terrain
+from src.core.tile import Plain, Tile
+
+
+class PlaceRoadResult(Enum):
+    SUCCESS = "success"
+    TILE_OCCUPIED = "tile_occupied"
+    TERRAIN_TOO_STEEP = "terrain_too_steep"
+    INSUFFICIENT_FUNDS = "insufficient_funds"
+
+
+class GameState:
+    """Tracks the mutable state of a running game session."""
+
+    INITIAL_CAPITAL = 100_000
+    ROAD_CONSTRUCTION_COST = 100
+    TERRAFORM_RAISE_COST = 100
+    TERRAFORM_LOWER_COST = 100
+
+    _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
+        SpeedType.PAUSE: 0.0,
+        SpeedType.NORMAL: 1.0,
+        SpeedType.FAST: 2.0,
+        SpeedType.VERY_FAST: 4.0,
+    }
+
+    def __init__(
+        self,
+        game_map: Map | None = None,
+        *,
+        terrain: Terrain | None = None,
+        player_capital: int = INITIAL_CAPITAL,
+        road_construction_cost: int = ROAD_CONSTRUCTION_COST,
+        terraform_raise_cost: int = TERRAFORM_RAISE_COST,
+        terraform_lower_cost: int = TERRAFORM_LOWER_COST,
+        owned_vehicles: list[Any] | None = None,
+        built_roads: list[Any] | None = None,
+        demands: list[Any] | None = None,
+        running: bool = True,
+        speed: SpeedType = SpeedType.NORMAL,
+        is_over: bool = False,
+    ) -> None:
+        self._map = game_map if game_map is not None else Map(width=0, height=0)
+        self._terrain = terrain if terrain is not None else Terrain(self._map)
+        self._player_capital = player_capital
+        self._road_construction_cost = road_construction_cost
+        self._terraform_raise_cost = terraform_raise_cost
+        self._terraform_lower_cost = terraform_lower_cost
+        self._owned_vehicles = list(owned_vehicles or [])
+        self._built_roads = list(built_roads or [])
+        self._demands = list(demands or [])
+        self._running = running
+        self._speed = SpeedType(speed)
+        self._is_over = is_over
+        self._check_bankruptcy()
+
+    @property
+    def game_map(self) -> Map:
+        return self._map
+
+    @property
+    def map(self) -> Map:
+        return self._map
+
+    @property
+    def terrain(self) -> Terrain:
+        return self._terrain
+
+    @property
+    def player_capital(self) -> int:
+        return self._player_capital
+
+    @property
+    def road_construction_cost(self) -> int:
+        return self._road_construction_cost
+
+    @property
+    def terraform_raise_cost(self) -> int:
+        return self._terraform_raise_cost
+
+    @property
+    def terraform_lower_cost(self) -> int:
+        return self._terraform_lower_cost
+
+    @property
+    def owned_vehicles(self) -> list[Any]:
+        return self._owned_vehicles
+
+    @property
+    def built_roads(self) -> list[Any]:
+        return self._built_roads
+
+    @property
+    def demands(self) -> list[Any]:
+        return self._demands
+
+    @property
+    def running(self) -> bool:
+        return self._running
+
+    @property
+    def speed(self) -> SpeedType:
+        return self._speed
+
+    @property
+    def is_over(self) -> bool:
+        return self._is_over
+
+    def run(self) -> None:
+        """Resume the game loop unless the game is already over."""
+        if not self._is_over:
+            self._running = True
+
+    def pause(self) -> None:
+        """Pause the game loop."""
+        self._running = False
+
+    def set_speed(self, speed: SpeedType | int) -> None:
+        """Update the active simulation speed."""
+        self._speed = SpeedType(speed)
+
+    def tick(self, delta_time: float) -> None:
+        """Advance the vehicle simulation by one frame."""
+        if not self._running or self._is_over or delta_time <= 0:
+            return
+
+        game_speed = float(delta_time) * self._SPEED_MULTIPLIERS[self._speed]
+        if game_speed <= 0:
+            return
+
+        for vehicle in self._owned_vehicles:
+            vehicle.travel(game_speed)
+
+    def spend(self, amount: int) -> bool:
+        """Try to deduct money from the player's capital."""
+        if amount < 0:
+            raise ValueError("amount must be non-negative")
+
+        if self._player_capital < amount:
+            return False
+
+        self._player_capital -= amount
+        self._check_bankruptcy()
+        return True
+
+    def terraform_raise(self, x: int, y: int) -> str:
+        """Raise terrain at (x, y) if affordable and valid."""
+        tile = self._map.get_tile(x, y)
+        if tile is None:
+            return "Invalid tile"
+        if not self.spend(self._terraform_raise_cost):
+            return "Insufficient funds"
+        if not self._terrain.terraform_raise(tile):
+            self._player_capital += self._terraform_raise_cost  # refund
+            return "Cannot raise here"
+        return "success"
+
+    def terraform_lower(self, x: int, y: int) -> str:
+        """Lower terrain at (x, y) if affordable and valid."""
+        tile = self._map.get_tile(x, y)
+        if tile is None:
+            return "Invalid tile"
+        if not self.spend(self._terraform_lower_cost):
+            return "Insufficient funds"
+        if not self._terrain.terraform_lower(tile):
+            self._player_capital += self._terraform_lower_cost  # refund
+            return "Cannot lower here"
+        return "success"
+
+    def demolish_road(self, x: int, y: int) -> str:
+        """Remove a road from tile (x, y)."""
+        tile = self._map.get_tile(x, y)
+        if tile is None:
+            return "Invalid tile"
+        if not tile.has_road:
+            return "No road here"
+        tile.has_road = False
+        self._built_roads = [r for r in self._built_roads if r != [x, y]]
+        return "success"
+
+    def place_road(self, x: int, y: int) -> PlaceRoadResult:
+        """Place a road when the tile is empty, buildable, and affordable."""
+        tile = self._map.get_tile(x, y)
+        if tile is None or not tile.is_empty():
+            return PlaceRoadResult.TILE_OCCUPIED
+
+        if not self._terrain.can_build(tile):
+            return PlaceRoadResult.TERRAIN_TOO_STEEP
+
+        if not self.spend(self._road_construction_cost):
+            return PlaceRoadResult.INSUFFICIENT_FUNDS
+
+        tile.has_road = True
+        self._built_roads.append([x, y])
+        return PlaceRoadResult.SUCCESS
+
+    def save_game_state(self, filepath: str) -> None:
+        """Persist the current state to disk."""
+        from src.infra.persistence import Persistence
+
+        Persistence().save_state(self, filepath)
+
+    @classmethod
+    def load_game_state(cls, filepath: str) -> GameState:
+        """Load and return a saved game state from disk."""
+        from src.infra.persistence import Persistence
+
+        return Persistence().load_state(filepath)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Convert the runtime state into a JSON-serializable payload."""
+        return {
+            "player_capital": self._player_capital,
+            "owned_vehicles": self._serialize_json_value(self._owned_vehicles),
+            "built_roads": self._serialize_json_value(self._built_roads),
+            "demands": self._serialize_json_value(self._demands),
+            "running": self._running,
+            "speed": self._speed.name,
+            "is_over": self._is_over,
+            "map": self._serialize_map(self._map),
+        }
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> GameState:
+        """Rebuild a ``GameState`` instance from persisted data."""
+        return cls(
+            game_map=cls._deserialize_map(payload.get("map", {})),
+            player_capital=int(payload.get("player_capital", cls.INITIAL_CAPITAL)),
+            owned_vehicles=list(payload.get("owned_vehicles", [])),
+            built_roads=list(payload.get("built_roads", [])),
+            demands=list(payload.get("demands", [])),
+            running=bool(payload.get("running", True)),
+            speed=SpeedType[payload.get("speed", SpeedType.NORMAL.name)],
+            is_over=bool(payload.get("is_over", False)),
+        )
+
+    def _check_bankruptcy(self) -> None:
+        """End the game once the player's capital drops below zero."""
+        if self._player_capital < 0:
+            self._is_over = True
+
+    @classmethod
+    def _serialize_json_value(cls, value: Any) -> Any:
+        if isinstance(value, (str, int, float, bool)) or value is None:
+            return value
+        if isinstance(value, Enum):
+            return value.name
+        if isinstance(value, list):
+            return [cls._serialize_json_value(item) for item in value]
+        if isinstance(value, tuple):
+            return [cls._serialize_json_value(item) for item in value]
+        if isinstance(value, dict):
+            return {
+                str(key): cls._serialize_json_value(item)
+                for key, item in value.items()
+            }
+        raise TypeError(
+            f"Unsupported value in GameState serialization: {type(value).__name__}"
+        )
+
+    @staticmethod
+    def _serialize_map(game_map: Map) -> dict[str, Any]:
+        return {
+            "width": game_map.width,
+            "height": game_map.height,
+            "tiles": [
+                [GameState._serialize_tile(tile) for tile in row]
+                for row in game_map.tiles
+            ],
+        }
+
+    @staticmethod
+    def _serialize_tile(tile: Tile) -> dict[str, Any]:
+        occupant_payload: dict[str, Any] | None = None
+        if tile.occupant is not None:
+            if not isinstance(tile.occupant, Plain):
+                raise TypeError(
+                    "Persistence currently supports Plain tile occupants only."
+                )
+            occupant_payload = {
+                "type": "Plain",
+                "x": tile.occupant.x,
+                "y": tile.occupant.y,
+            }
+
+        return {
+            "x": tile.x,
+            "y": tile.y,
+            "height": tile.height,
+            "has_road": tile.has_road,
+            "occupant": occupant_payload,
+        }
+
+    @staticmethod
+    def _deserialize_map(payload: dict[str, Any]) -> Map:
+        width = int(payload.get("width", 0))
+        height = int(payload.get("height", 0))
+        game_map = Map(width=width, height=height)
+
+        tiles_payload = payload.get("tiles", [])
+        game_map._tiles = [
+            [GameState._deserialize_tile(tile_data) for tile_data in row]
+            for row in tiles_payload
+        ]
+        return game_map
+
+    @staticmethod
+    def _deserialize_tile(payload: dict[str, Any]) -> Tile:
+        tile = Tile(
+            x=int(payload["x"]),
+            y=int(payload["y"]),
+            height=float(payload.get("height", 0.0)),
+        )
+        tile.has_road = bool(payload.get("has_road", False))
+
+        occupant_payload = payload.get("occupant")
+        if occupant_payload is not None:
+            occupant_type = occupant_payload.get("type")
+            if occupant_type != "Plain":
+                raise ValueError(
+                    f"Unsupported occupant type in save data: {occupant_type}"
+                )
+            tile.set_content(Plain(tile.x, tile.y))
+
+        return tile

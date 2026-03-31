@@ -1,0 +1,463 @@
+"""
+MapRenderer — draws the tile grid onto the Pygame surface.
+"""
+
+from __future__ import annotations
+
+import pygame
+
+from src.core.map import Map
+from src.core.terrain import Terrain
+from src.core.tile import Tile
+from src.ui.camera import Camera
+from src.ui.game_mode import GameMode
+from src.ui.sprite_manager import SpriteManager
+
+
+class MapRenderer:
+    """
+    Renders the Map as a colored tile grid.
+
+    Height levels are mapped to terrain colors:
+      0 → deep water / low green
+      1 → grass
+      2 → light grass
+      3 → dirt / hills
+      4 → stone / mountains
+      5 → snow / peaks
+    """
+
+    TILE_SIZE = 32
+
+    # Color palette — height level to RGB
+    HEIGHT_COLORS: dict[int, tuple[int, int, int]] = {
+        0: (56, 124, 68),     # dark green — lowlands
+        1: (72, 156, 72),     # green — plains
+        2: (116, 180, 84),    # light green — gentle hills
+        3: (168, 152, 100),   # tan — hills
+        4: (136, 128, 120),   # gray — mountains
+        5: (200, 200, 210),   # light gray — peaks
+    }
+
+    GRID_COLOR = (40, 40, 40)  # subtle dark grid lines
+    GRID_ALPHA = 60             # semi-transparent
+    CONTOUR_MIN_WIDTH = 2
+    CONTOUR_MAX_WIDTH = 4
+    OVERLAY_OUTLINE_WIDTH = 2
+
+    ROAD_BUILD_VALID_OVERLAY = "road_build_valid"
+    ROAD_BUILD_INVALID_OVERLAY = "road_build_invalid"
+    TERRAFORM_RAISE_OVERLAY = "terraform_raise"
+    TERRAFORM_LOWER_OVERLAY = "terraform_lower"
+    TERRAFORM_BOTH_OVERLAY = "terraform_both"
+    TERRAFORM_BLOCKED_OVERLAY = "terraform_blocked"
+
+    ROAD_BUILD_VALID_COLOR = (54, 150, 70, 58)
+    ROAD_BUILD_INVALID_COLOR = (170, 68, 68, 58)
+    TERRAFORM_RAISE_COLOR = (58, 152, 86, 64)
+    TERRAFORM_LOWER_COLOR = (64, 112, 178, 64)
+    TERRAFORM_BLOCKED_COLOR = (142, 64, 64, 52)
+
+    # City/facility label colors
+    CITY_LABEL_COLOR = (255, 255, 255)
+    CITY_LABEL_BG = (40, 40, 60, 180)
+    FACILITY_LABEL_COLOR = (255, 220, 150)
+
+    # Fallback colors when sprites are missing
+    CITY_COLOR = (180, 80, 80)        # reddish for cities
+    FACILITY_COLORS: dict[str, tuple[int, int, int]] = {
+        "farm": (200, 180, 50),       # yellow
+        "mine": (140, 100, 70),       # brown
+        "steel_mill": (100, 100, 120),  # steel gray
+    }
+
+    ROAD_UP = 1
+    ROAD_RIGHT = 2
+    ROAD_DOWN = 4
+    ROAD_LEFT = 8
+
+    # The current road sheet loader exposes a compact set of base road shapes.
+    # Rotate those bases to cover the remaining masks.
+    ROAD_SPRITE_VARIANTS: dict[int, tuple[int, int, int]] = {
+        0: (0, 0, 0),
+        ROAD_UP: (0, 1, 0),
+        ROAD_RIGHT: (0, 0, 0),
+        ROAD_DOWN: (0, 1, 0),
+        ROAD_LEFT: (0, 0, 0),
+        ROAD_UP | ROAD_DOWN: (0, 1, 0),
+        ROAD_LEFT | ROAD_RIGHT: (0, 0, 0),
+        ROAD_UP | ROAD_RIGHT: (0, 2, 0),
+        ROAD_RIGHT | ROAD_DOWN: (0, 2, 270),
+        ROAD_DOWN | ROAD_LEFT: (0, 2, 180),
+        ROAD_LEFT | ROAD_UP: (0, 2, 90),
+        ROAD_UP | ROAD_RIGHT | ROAD_DOWN: (1, 2, 0),
+        ROAD_RIGHT | ROAD_DOWN | ROAD_LEFT: (1, 2, 270),
+        ROAD_DOWN | ROAD_LEFT | ROAD_UP: (1, 2, 180),
+        ROAD_LEFT | ROAD_UP | ROAD_RIGHT: (1, 2, 90),
+        ROAD_UP | ROAD_RIGHT | ROAD_DOWN | ROAD_LEFT: (1, 3, 0),
+    }
+
+    def __init__(
+        self,
+        game_map: Map,
+        sprite_manager: SpriteManager,
+        terrain: Terrain | None = None,
+    ) -> None:
+        self._map = game_map
+        self._sprite_manager = sprite_manager
+        self._terrain = terrain if terrain is not None else Terrain(game_map)
+        self._label_font: pygame.font.Font | None = None
+        self._road_sprite_cache: dict[int, pygame.Surface | None] = {}
+        self._last_road_mask: dict[tuple[int, int], int] = {}
+        self._overlay_cache: dict[str, pygame.Surface] = {}
+
+    # ── Public ──────────────────────────────────────────────────
+
+    def render(
+        self,
+        surface: pygame.Surface,
+        camera: Camera,
+        mode: GameMode = GameMode.NORMAL,
+    ) -> None:
+        """
+        Draw visible tiles onto the surface.
+        Only renders tiles within the camera viewport (frustum culling).
+        """
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+        x_start, y_start, x_end, y_end = camera.get_visible_tile_range(ts)
+
+        # Clamp to map bounds
+        x_end = min(x_end, self._map.width)
+        y_end = min(y_end, self._map.height)
+
+        for y in range(y_start, y_end):
+            for x in range(x_start, x_end):
+                tile = self._map.get_tile(x, y)
+                if tile is None:
+                    continue
+
+                # Screen position
+                sx = int(x * ts - cam_x)
+                sy = int(y * ts - cam_y)
+
+                # Fill with height-based color (terrain)
+                height_level = int(tile.height)
+                color = self.HEIGHT_COLORS.get(height_level, self.HEIGHT_COLORS[0])
+                pygame.draw.rect(surface, color, (sx, sy, ts, ts))
+
+                # Draw road if present
+                if tile.has_road:
+                    road_mask = self._get_road_mask(x, y)
+                    if road_mask != 0:
+                        self._last_road_mask[(x, y)] = road_mask
+                    else:
+                        road_mask = self._last_road_mask.get((x, y), 0)
+                    road_sprite = self._get_road_sprite(road_mask)
+                    if road_sprite:
+                        surface.blit(road_sprite, (sx, sy))
+
+                # Draw occupant if present
+                occ = tile.occupant
+                if occ and occ.name not in ("", "plain"):
+                    # Entities like 'Stop' or 'MultiTile' might have sprites
+                    sprite_x = getattr(occ, "sprite_x", 0)
+                    sprite_y = getattr(occ, "sprite_y", 0)
+                    occ_sprite = self._sprite_manager.get_sprite(occ.name, sprite_y, sprite_x)
+                    if occ_sprite:
+                        surface.blit(occ_sprite, (sx, sy))
+
+                overlay_key = self._get_tile_overlay_key(tile, mode)
+                if overlay_key is not None:
+                    surface.blit(self._get_overlay_surface(overlay_key), (sx, sy))
+
+                # Grid line (right and bottom edges only, to avoid double-drawing)
+                pygame.draw.line(
+                    surface,
+                    self.GRID_COLOR,
+                    (sx + ts - 1, sy),
+                    (sx + ts - 1, sy + ts - 1),
+                )
+                pygame.draw.line(
+                    surface,
+                    self.GRID_COLOR,
+                    (sx, sy + ts - 1),
+                    (sx + ts - 1, sy + ts - 1),
+                )
+                self._draw_height_contours(surface, x, y, sx, sy, height_level)
+
+        # Draw cities and facilities on top of terrain
+        self._render_cities(surface, camera)
+        self._render_facilities(surface, camera)
+
+    def screen_to_tile(self, screen_x: int, screen_y: int, camera: Camera) -> tuple[int, int]:
+        """Convert screen pixel coordinates to tile grid coordinates."""
+        cam_x, cam_y = camera.get_offset()
+        tile_x = int((screen_x + cam_x) // self.TILE_SIZE)
+        tile_y = int((screen_y + cam_y) // self.TILE_SIZE)
+        return (tile_x, tile_y)
+
+    def _get_road_mask(self, x: int, y: int) -> int:
+        """Return the 4-direction road adjacency mask for the tile at (x, y)."""
+        mask = 0
+        if self._has_road(x, y - 1):
+            mask |= self.ROAD_UP
+        if self._has_road(x + 1, y):
+            mask |= self.ROAD_RIGHT
+        if self._has_road(x, y + 1):
+            mask |= self.ROAD_DOWN
+        if self._has_road(x - 1, y):
+            mask |= self.ROAD_LEFT
+        return mask
+
+    def _has_road(self, x: int, y: int) -> bool:
+        tile = self._map.get_tile(x, y)
+        return tile is not None and tile.has_road
+
+    def _get_road_sprite_variant(self, mask: int) -> tuple[int, int, int]:
+        return self.ROAD_SPRITE_VARIANTS.get(mask, self.ROAD_SPRITE_VARIANTS[0])
+
+    def _get_road_sprite(self, mask: int) -> pygame.Surface | None:
+        if mask in self._road_sprite_cache:
+            return self._road_sprite_cache[mask]
+
+        row, col, rotation = self._get_road_sprite_variant(mask)
+        road_sprite = self._sprite_manager.get_sprite("roads", row, col)
+        if road_sprite is None:
+            self._road_sprite_cache[mask] = None
+            return None
+
+        if rotation:
+            road_sprite = pygame.transform.rotate(road_sprite, rotation)
+
+        road_sprite = pygame.transform.scale(road_sprite, (self.TILE_SIZE, self.TILE_SIZE))
+        self._road_sprite_cache[mask] = road_sprite
+        return road_sprite
+
+    def _get_tile_overlay_key(self, tile: Tile, mode: GameMode) -> str | None:
+        if mode == GameMode.ROAD_BUILD:
+            if self._terrain.can_build(tile):
+                return self.ROAD_BUILD_VALID_OVERLAY
+            return self.ROAD_BUILD_INVALID_OVERLAY
+
+        if mode == GameMode.TERRAFORM:
+            can_raise = self._terrain.can_terraform_raise(tile)
+            can_lower = self._terrain.can_terraform_lower(tile)
+            if can_raise and can_lower:
+                return self.TERRAFORM_BOTH_OVERLAY
+            if can_raise:
+                return self.TERRAFORM_RAISE_OVERLAY
+            if can_lower:
+                return self.TERRAFORM_LOWER_OVERLAY
+            return self.TERRAFORM_BLOCKED_OVERLAY
+
+        return None
+
+    def _get_overlay_surface(self, overlay_key: str) -> pygame.Surface:
+        if overlay_key in self._overlay_cache:
+            return self._overlay_cache[overlay_key]
+
+        ts = self.TILE_SIZE
+        overlay = pygame.Surface((ts, ts), pygame.SRCALPHA)
+        rect = overlay.get_rect()
+        if overlay_key == self.ROAD_BUILD_VALID_OVERLAY:
+            overlay.fill(self.ROAD_BUILD_VALID_COLOR)
+            pygame.draw.rect(overlay, (84, 196, 102, 128), rect, self.OVERLAY_OUTLINE_WIDTH)
+        elif overlay_key == self.ROAD_BUILD_INVALID_OVERLAY:
+            overlay.fill(self.ROAD_BUILD_INVALID_COLOR)
+            pygame.draw.rect(overlay, (208, 102, 102, 128), rect, self.OVERLAY_OUTLINE_WIDTH)
+        elif overlay_key == self.TERRAFORM_RAISE_OVERLAY:
+            overlay.fill(self.TERRAFORM_RAISE_COLOR)
+            pygame.draw.rect(overlay, (94, 204, 128, 132), (0, 0, ts, 6))
+            pygame.draw.rect(overlay, (94, 204, 128, 148), rect, 1)
+        elif overlay_key == self.TERRAFORM_LOWER_OVERLAY:
+            overlay.fill(self.TERRAFORM_LOWER_COLOR)
+            pygame.draw.rect(overlay, (94, 154, 224, 132), (0, ts - 6, ts, 6))
+            pygame.draw.rect(overlay, (94, 154, 224, 148), rect, 1)
+        elif overlay_key == self.TERRAFORM_BOTH_OVERLAY:
+            half = ts // 2
+            pygame.draw.rect(overlay, self.TERRAFORM_RAISE_COLOR, (0, 0, ts, half))
+            pygame.draw.rect(
+                overlay,
+                self.TERRAFORM_LOWER_COLOR,
+                (0, half, ts, ts - half),
+            )
+            pygame.draw.line(overlay, (214, 224, 236, 120), (0, half), (ts, half), 1)
+            pygame.draw.rect(overlay, (214, 224, 236, 132), rect, 1)
+        else:
+            overlay.fill(self.TERRAFORM_BLOCKED_COLOR)
+            pygame.draw.line(overlay, (190, 94, 94, 132), (5, 5), (ts - 6, ts - 6), 2)
+            pygame.draw.line(overlay, (190, 94, 94, 132), (ts - 6, 5), (5, ts - 6), 2)
+            pygame.draw.rect(overlay, (190, 94, 94, 128), rect, 1)
+
+        self._overlay_cache[overlay_key] = overlay
+        return overlay
+
+    def _draw_height_contours(
+        self,
+        surface: pygame.Surface,
+        x: int,
+        y: int,
+        sx: int,
+        sy: int,
+        height_level: int,
+    ) -> None:
+        right_tile = self._map.get_tile(x + 1, y)
+        if right_tile is not None:
+            self._draw_contour_edge(
+                surface,
+                sx + self.TILE_SIZE,
+                sy,
+                self.TILE_SIZE,
+                True,
+                height_level,
+                int(right_tile.height),
+            )
+
+        bottom_tile = self._map.get_tile(x, y + 1)
+        if bottom_tile is not None:
+            self._draw_contour_edge(
+                surface,
+                sx,
+                sy + self.TILE_SIZE,
+                self.TILE_SIZE,
+                False,
+                height_level,
+                int(bottom_tile.height),
+            )
+
+    def _draw_contour_edge(
+        self,
+        surface: pygame.Surface,
+        edge_x: int,
+        edge_y: int,
+        length: int,
+        vertical: bool,
+        height_level: int,
+        neighbor_height: int,
+    ) -> None:
+        height_diff = abs(height_level - neighbor_height)
+        if height_diff < 1:
+            return
+
+        width = self._get_contour_width(height_diff)
+        color = self._get_contour_color(height_level, neighbor_height)
+        offset = width // 2
+        if vertical:
+            pygame.draw.rect(
+                surface,
+                color,
+                (edge_x - offset, edge_y, width, length),
+            )
+            return
+
+        pygame.draw.rect(
+            surface,
+            color,
+            (edge_x, edge_y - offset, length, width),
+        )
+
+    def _get_contour_width(self, height_diff: int) -> int:
+        return min(self.CONTOUR_MAX_WIDTH, max(self.CONTOUR_MIN_WIDTH, height_diff + 1))
+
+    def _get_contour_color(
+        self,
+        height_level: int,
+        neighbor_height: int,
+    ) -> tuple[int, int, int]:
+        higher_level = max(height_level, neighbor_height)
+        height_diff = abs(height_level - neighbor_height)
+        base = self.HEIGHT_COLORS.get(higher_level, self.HEIGHT_COLORS[0])
+        shade_factor = max(0.14, 0.28 - (0.04 * min(height_diff - 1, 3)))
+        diff_penalty = 4 * min(height_diff, 3)
+        return tuple(max(14, int(channel * shade_factor) - diff_penalty) for channel in base)
+
+    # ── Private — city / facility rendering ───────────────────
+
+    def _get_label_font(self) -> pygame.font.Font:
+        if self._label_font is None:
+            self._label_font = pygame.font.SysFont("consolas", 12)
+        return self._label_font
+
+    def _render_cities(self, surface: pygame.Surface, camera: Camera) -> None:
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+
+        for city in self._map.cities:
+            sx = int(city.x * ts - cam_x)
+            sy = int(city.y * ts - cam_y)
+            w = city.cols * ts
+            h = city.rows * ts
+
+            # Frustum cull
+            if sx + w < 0 or sy + h < 0:
+                continue
+            sw, sh = surface.get_size()
+            if sx > sw or sy > sh:
+                continue
+
+            # Try sprite, fall back to colored rect
+            sprite = self._sprite_manager.get_sprite("city", 0, 0)
+            if sprite:
+                scaled = pygame.transform.scale(sprite, (w, h))
+                surface.blit(scaled, (sx, sy))
+            else:
+                pygame.draw.rect(surface, self.CITY_COLOR, (sx, sy, w, h))
+
+            # Border
+            pygame.draw.rect(surface, (220, 220, 220), (sx, sy, w, h), 1)
+
+            # Name label above the city
+            font = self._get_label_font()
+            label = font.render(city.name, True, self.CITY_LABEL_COLOR)
+            lx = sx + (w - label.get_width()) // 2
+            ly = sy - label.get_height() - 2
+            # Label background
+            bg = pygame.Surface(
+                (label.get_width() + 4, label.get_height() + 2), pygame.SRCALPHA
+            )
+            bg.fill(self.CITY_LABEL_BG)
+            surface.blit(bg, (lx - 2, ly))
+            surface.blit(label, (lx, ly))
+
+    def _render_facilities(self, surface: pygame.Surface, camera: Camera) -> None:
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+
+        for fac in self._map.facilities:
+            sx = int(fac.x * ts - cam_x)
+            sy = int(fac.y * ts - cam_y)
+            w = fac.cols * ts
+            h = fac.rows * ts
+
+            # Frustum cull
+            if sx + w < 0 or sy + h < 0:
+                continue
+            sw, sh = surface.get_size()
+            if sx > sw or sy > sh:
+                continue
+
+            # Try sprite (all facility types use factory sprite for now)
+            sprite = self._sprite_manager.get_sprite("factory", 0, 0)
+            if sprite:
+                scaled = pygame.transform.scale(sprite, (w, h))
+                surface.blit(scaled, (sx, sy))
+            else:
+                color = self.FACILITY_COLORS.get(fac.facility_type, (150, 150, 150))
+                pygame.draw.rect(surface, color, (sx, sy, w, h))
+
+            # Border
+            pygame.draw.rect(surface, (200, 200, 150), (sx, sy, w, h), 1)
+
+            # Label above
+            font = self._get_label_font()
+            display_name = fac.facility_type.replace("_", " ").title()
+            label = font.render(display_name, True, self.FACILITY_LABEL_COLOR)
+            lx = sx + (w - label.get_width()) // 2
+            ly = sy - label.get_height() - 2
+            bg = pygame.Surface(
+                (label.get_width() + 4, label.get_height() + 2), pygame.SRCALPHA
+            )
+            bg.fill(self.CITY_LABEL_BG)
+            surface.blit(bg, (lx - 2, ly))
+            surface.blit(label, (lx, ly))
