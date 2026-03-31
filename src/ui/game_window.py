@@ -239,7 +239,6 @@ class GameWindow:
 
         lines.append(f"Map: {self._map.width}×{self._map.height}")
         lines.append("WASD/Arrows to pan | ESC to quit")
-        capital = self._game_state.player_capital  # default to 0 if missing
         capital = self._game_state.player_capital
         lines.append(f"Capital: ${capital:,.0f}")  # formatted with commas
 

@@ -17,6 +17,8 @@ class PlayState(State):
         self._is_dragging = False
         self._build_preview_cache: dict[bool, pygame.Surface] = {}
 
+        self._ui_font = pygame.font.Font("C:/Windows/Fonts/consola.ttf",14)
+
     def handle_event(self, event) -> None:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             from src.states.PauseState import PauseState
@@ -28,7 +30,7 @@ class PlayState(State):
 
         mode = self.game._window.mode
         if event.type == pygame.MOUSEMOTION:
-            if mode == GameMode.ROAD_BUILD:
+            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM):
                 self._hover_tile = self.game._window.screen_to_tile(event.pos)
                 if self._is_dragging and self._drag_start:
                     self._update_drag_path()
@@ -105,6 +107,70 @@ class PlayState(State):
                 # Single tile hover highlight
                 tile_x, tile_y = self._hover_tile
                 self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
+
+        elif mode == GameMode.TERRAFORM and self._hover_tile:
+            ts = MapRenderer.TILE_SIZE
+            cam_x, cam_y = self.game._window._camera.get_offset()
+            tile_x, tile_y = self._hover_tile
+            sx = int(tile_x * ts - cam_x)
+            sy = int(tile_y * ts - cam_y)
+            tile = self.game._map.get_tile(tile_x, tile_y)
+
+            if tile:
+                can_raise = self.game._terrain.can_terraform_raise(tile)
+                can_lower = self.game._terrain.can_terraform_lower(tile)
+
+                if can_raise and can_lower:
+                    color = (255, 255, 0, 100)
+                elif can_raise:
+                    color = (0, 255, 0, 100)
+                elif can_lower:
+                    color = (0, 0, 180, 180)
+                else:
+                    color = (255, 0, 0, 100)
+
+                hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
+                hover_surf.fill(color)
+                screen.blit(hover_surf, (sx, sy))
+
+        #show cost of building/terraforming
+        if self._hover_tile:
+            ts = MapRenderer.TILE_SIZE
+            cam_x, cam_y = self.game._window._camera.get_offset()
+            tx, ty = self._hover_tile
+
+            sx = int(tx * ts - cam_x)
+            sy = int(ty * ts - cam_y)
+
+            mode = self.game._window.mode
+            text = None
+            color = (255, 255, 255)
+
+            if mode == GameMode.ROAD_BUILD:
+                cost = self.game._game_state.road_construction_cost
+                text = f"${cost}"
+                if self.game._game_state.player_capital < cost:
+                    color = (255, 80, 80)
+
+            elif mode == GameMode.TERRAFORM:
+                raise_cost = self.game._game_state.terraform_raise_cost
+                lower_cost = self.game._game_state.terraform_lower_cost
+                text = f"+ ${raise_cost} | - ${lower_cost}"
+
+                if self.game._game_state.player_capital < min(raise_cost, lower_cost):
+                    color = (255, 80, 80)
+
+            if text:
+                label = self._ui_font.render(text, True, color)
+
+                bg = pygame.Surface(
+                    (label.get_width() + 6, label.get_height() + 4),
+                    pygame.SRCALPHA
+                )
+                bg.fill((0, 0, 0, 160))
+
+                screen.blit(bg, (sx, sy - label.get_height() - 6))
+                screen.blit(label, (sx + 3, sy - label.get_height() - 4))
 
 
     def _update_drag_path(self) -> None:
