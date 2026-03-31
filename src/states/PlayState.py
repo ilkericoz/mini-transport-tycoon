@@ -17,7 +17,7 @@ class PlayState(State):
         self._is_dragging = False
         self._build_preview_cache: dict[bool, pygame.Surface] = {}
 
-        self._ui_font = pygame.font.Font("C:/Windows/Fonts/consola.ttf",14)
+        self._ui_font = pygame.font.SysFont("consolas", 14)
 
     def handle_event(self, event) -> None:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:

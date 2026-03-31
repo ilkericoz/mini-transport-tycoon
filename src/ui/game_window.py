@@ -232,7 +232,7 @@ class GameWindow:
             tile = self._map.get_tile(tx, ty)
             if tile is not None:
                 can_build = self._terrain.can_build(tile)
-                build_str = "✓" if can_build else "✗"
+                build_str = "Y" if can_build else "N"
                 lines.append(f"Tile: ({tx}, {ty})  Height: {tile.height:.0f}  Build: {build_str}")
             else:
                 lines.append(f"Tile: ({tx}, {ty})  [out of bounds]")
