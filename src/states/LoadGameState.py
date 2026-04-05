@@ -94,7 +94,7 @@ class LoadGameState(State):
         center_y = height // 2
 
         list_width, list_height = 300, 100
-        btn_w, btn_h = 140, 50
+        btn_w = 140
         spacing = 20
 
         # Save list (above buttons)
