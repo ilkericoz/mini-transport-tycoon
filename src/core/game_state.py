@@ -7,10 +7,12 @@ from typing import Any
 
 from src.core.SpeedType import SpeedType
 from src.core.map import Map
+from src.core.Route import Route, validate_route
+from src.core.Stop import Stop
 from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
-# from src.core.MultiTile import MultiTile
-from src.core.Stop import  Stop
+from src.core.VehicleState import VehicleState
+
 
 
 class PlaceRoadResult(Enum):
@@ -38,6 +40,7 @@ class GameState:
     STOP_CONSTRUCTION_COST = 200
     TERRAFORM_RAISE_COST = 100
     TERRAFORM_LOWER_COST = 100
+    VEHICLE_SELL_RATIO = 0.5  # sell back at 50% of purchase price
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
@@ -70,6 +73,7 @@ class GameState:
         self._terraform_lower_cost = terraform_lower_cost
         self._owned_vehicles = list(owned_vehicles or [])
         self._built_roads = list(built_roads or [])
+        self._routes: list[Route] = []
         self._demands = list(demands or [])
         self._running = running
         self._speed = SpeedType(speed)
@@ -115,6 +119,10 @@ class GameState:
     @property
     def demands(self) -> list[Any]:
         return self._demands
+
+    @property
+    def routes(self) -> list[Route]:
+        return self._routes
 
     @property
     def running(self) -> bool:
@@ -246,6 +254,70 @@ class GameState:
         # stop = tile.occupant
         tile.set_content(None)
         return ms
+
+    # ── Vehicle purchase / sale ──────────────────────────────────
+
+    def purchase_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Buy a vehicle if the player can afford it.
+
+        The vehicle must already be instantiated (Bus or HeavyGoods).
+        Its price is read from ``vehicle._price``.
+        Returns (success, message).
+        """
+        price = vehicle._price
+        if self._player_capital < price:
+            return False, "Insufficient funds"
+        self._player_capital -= price
+        self._owned_vehicles.append(vehicle)
+        self._check_bankruptcy()
+        return True, "Vehicle purchased"
+
+    def sell_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Sell an idle vehicle for a partial refund.
+
+        Only vehicles in garage can be sold.
+        Returns (success, message).
+        """
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if vehicle._state != VehicleState.IN_GARAGE:
+            return False, "Vehicle must be idle to sell"
+        refund = int(vehicle._price * self.VEHICLE_SELL_RATIO)
+        self._owned_vehicles.remove(vehicle)
+        self._player_capital += refund
+        return True, f"Vehicle sold for ${refund}"
+
+    def earn(self, amount: int) -> None:
+        """Add income to the player's capital."""
+        self._player_capital += amount
+
+    # ── Route management ─────────────────────────────────────────
+
+    def create_route(self, stops: list[Stop]) -> tuple[Route | None, str]:
+        """Validate and create a new route from the given stops.
+
+        Returns (route, message). Route is None on failure.
+        """
+        ok, msg = validate_route(stops, self._map)
+        if not ok:
+            return None, msg
+        route = Route(stops, game_map=self._map, loop=True)
+        self._routes.append(route)
+        return route, "Route created"
+
+    def delete_route(self, route: Route) -> None:
+        """Remove a route and idle all vehicles assigned to it."""
+        for vehicle in self._owned_vehicles:
+            if getattr(vehicle, '_route', None) is route:
+                vehicle._route = None
+        if route in self._routes:
+            self._routes.remove(route)
+
+    def get_route_by_id(self, route_id: int) -> Route | None:
+        for route in self._routes:
+            if route.id == route_id:
+                return route
+        return None
 
     def save_game_state(self, filepath: str) -> None:
         """Persist the current state to disk."""

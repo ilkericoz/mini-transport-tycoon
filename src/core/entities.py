@@ -19,11 +19,17 @@ class Entity:
     def __init__(self, amount: float):
         self.amount = amount
 
-class IronOre():
+class IronOre(Entity):
     pass
-class Rice():
+
+
+class Rice(Entity):
     pass
-class Steel():
+
+
+class Steel(Entity):
     pass
-class Passenger():
+
+
+class Passenger(Entity):
     pass
