@@ -7,6 +7,8 @@ from typing import Any
 
 from src.core.SpeedType import SpeedType
 from src.core.map import Map
+from src.core.Route import Route, validate_route
+from src.core.Stop import Stop
 from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
 from src.core.VehicleState import VehicleState
@@ -59,6 +61,7 @@ class GameState:
         self._terraform_lower_cost = terraform_lower_cost
         self._owned_vehicles = list(owned_vehicles or [])
         self._built_roads = list(built_roads or [])
+        self._routes: list[Route] = []
         self._demands = list(demands or [])
         self._running = running
         self._speed = SpeedType(speed)
@@ -104,6 +107,10 @@ class GameState:
     @property
     def demands(self) -> list[Any]:
         return self._demands
+
+    @property
+    def routes(self) -> list[Route]:
+        return self._routes
 
     @property
     def running(self) -> bool:
@@ -240,6 +247,34 @@ class GameState:
     def earn(self, amount: int) -> None:
         """Add income to the player's capital."""
         self._player_capital += amount
+
+    # ── Route management ─────────────────────────────────────────
+
+    def create_route(self, stops: list[Stop]) -> tuple[Route | None, str]:
+        """Validate and create a new route from the given stops.
+
+        Returns (route, message). Route is None on failure.
+        """
+        ok, msg = validate_route(stops, self._map)
+        if not ok:
+            return None, msg
+        route = Route(stops, game_map=self._map, loop=True)
+        self._routes.append(route)
+        return route, "Route created"
+
+    def delete_route(self, route: Route) -> None:
+        """Remove a route and idle all vehicles assigned to it."""
+        for vehicle in self._owned_vehicles:
+            if getattr(vehicle, '_route', None) is route:
+                vehicle._route = None
+        if route in self._routes:
+            self._routes.remove(route)
+
+    def get_route_by_id(self, route_id: int) -> Route | None:
+        for route in self._routes:
+            if route.id == route_id:
+                return route
+        return None
 
     def save_game_state(self, filepath: str) -> None:
         """Persist the current state to disk."""
