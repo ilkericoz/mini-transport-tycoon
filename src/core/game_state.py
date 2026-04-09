@@ -14,11 +14,22 @@ from src.core.tile import Plain, Tile
 from src.core.VehicleState import VehicleState
 
 
+
 class PlaceRoadResult(Enum):
     SUCCESS = "success"
     TILE_OCCUPIED = "tile_occupied"
     TERRAIN_TOO_STEEP = "terrain_too_steep"
     INSUFFICIENT_FUNDS = "insufficient_funds"
+
+class ActionStopResult(Enum):
+    SUCCESS = "success"
+    TILE_OCCUPIED = "tile_occupied"
+    INSUFFICIENT_FUNDS = "insufficient_funds"
+    NOT_NEAR_CITY_OR_FACILITY = "not_near_city_or_facility" #place road
+    NO_ROAD = "no_road" #place road
+    NO_STOP = "no_stop" #demolish road
+    CANT_REMOVE_IN_ROUTE = "cant_remove_in_route"  #demolish road
+    NO_TILE = "no_tile"
 
 
 class GameState:
@@ -26,6 +37,7 @@ class GameState:
 
     INITIAL_CAPITAL = 100_000
     ROAD_CONSTRUCTION_COST = 100
+    STOP_CONSTRUCTION_COST = 200
     TERRAFORM_RAISE_COST = 100
     TERRAFORM_LOWER_COST = 100
     VEHICLE_SELL_RATIO = 0.5  # sell back at 50% of purchase price
@@ -211,6 +223,37 @@ class GameState:
         tile.has_road = True
         self._built_roads.append([x, y])
         return PlaceRoadResult.SUCCESS
+    
+    def place_stop(self, x: int, y: int) -> ActionStopResult:
+        can,ms = self._can_place_stop(x,y)
+        if not can:
+            return ms
+        if not self.spend(self.STOP_CONSTRUCTION_COST):
+            return ActionStopResult.INSUFFICIENT_FUNDS
+        
+        tile = self._map.get_tile(x,y)
+        stop = Stop(x,y,32,32)
+        for n in self._map.get_neighbors(x, y):
+            if self._is_valid_stop_target(n.x, n.y):
+                # optional: store reference to the object on that tile
+                if hasattr(n, "occupant") and n.occupant:
+                    stop.set_neighbour_object(n.occupant)
+                break
+        # for n in self._map.get_neighbors(x,y):
+        #     if n and n.occupant and self._is_valid_stop_target(n.occupant):
+        #         stop.set_neighbour_object(n.occupant)
+        #         break
+        tile.set_content(stop)
+        return ms
+    
+    def demolish_stop(self, x: int, y: int) -> ActionStopResult:
+        can,ms = self._can_demolish_stop(x,y)
+        if not can:
+            return ms
+        tile = self._map.get_tile(x,y)
+        # stop = tile.occupant
+        tile.set_content(None)
+        return ms
 
     # ── Vehicle purchase / sale ──────────────────────────────────
 
@@ -320,6 +363,50 @@ class GameState:
         """End the game once the player's capital drops below zero."""
         if self._player_capital < 0:
             self._is_over = True
+
+    def _can_demolish_stop(self, x: int, y: int) -> tuple[bool, ActionStopResult]:
+        tile = self._map.get_tile(x,y)
+        if tile is None:
+            return False, ActionStopResult.NO_TILE
+        stop = tile.occupant
+        if tile.occupant is None or not isinstance(stop,Stop):
+            return False, ActionStopResult.NO_STOP
+        if stop.is_part_of_route():
+            return False, ActionStopResult.CANT_REMOVE_IN_ROUTE
+        return True, ActionStopResult.SUCCESS
+    
+    def _can_place_stop(self, x: int, y: int) -> tuple[bool, ActionStopResult]:
+        tile = self._map.get_tile(x,y)
+
+        if tile is None:
+            return False, ActionStopResult.NO_TILE
+        if not tile.has_road:
+            return False, ActionStopResult.NO_ROAD
+        if tile.occupant is not None and not isinstance(tile.occupant, Plain):
+            return False, ActionStopResult.TILE_OCCUPIED
+        if not self._is_valid_stop_target(x, y):
+            return False, ActionStopResult.NOT_NEAR_CITY_OR_FACILITY
+        return True, ActionStopResult.SUCCESS
+        # for neighbor in self._map.get_neighbors(x,y):
+        #     if neighbor.occupant and self._is_valid_stop_target(neighbor.occupant):
+        #         return True, ActionStopResult.SUCCESS
+        # return False, ActionStopResult.NOT_NEAR_CITY_OR_FACILITY
+    
+    # def _is_valid_stop_target(self, object) -> bool:
+        # return isinstance(object, (CityData, FacilityData, MultiTile))
+    def _is_valid_stop_target(self, x: int, y: int) -> bool:
+        for neighbor_tile in self._map.get_neighbors(x, y):
+            tx, ty = neighbor_tile.x, neighbor_tile.y
+
+            for city in self._map.cities:
+                if tx >= city.x and tx < city.x + city.cols and ty >= city.y and ty < city.y + city.rows:
+                    return True
+
+            for facility in self._map.facilities:
+                if tx >= facility.x and tx < facility.x + facility.cols and ty >= facility.y and ty < facility.y + facility.rows:
+                    return True
+
+        return False
 
     @classmethod
     def _serialize_json_value(cls, value: Any) -> Any:
