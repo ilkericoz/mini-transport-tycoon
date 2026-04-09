@@ -9,6 +9,7 @@ from src.core.SpeedType import SpeedType
 from src.core.map import Map
 from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
+from src.core.VehicleState import VehicleState
 
 
 class PlaceRoadResult(Enum):
@@ -25,6 +26,7 @@ class GameState:
     ROAD_CONSTRUCTION_COST = 100
     TERRAFORM_RAISE_COST = 100
     TERRAFORM_LOWER_COST = 100
+    VEHICLE_SELL_RATIO = 0.5  # sell back at 50% of purchase price
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
@@ -202,6 +204,42 @@ class GameState:
         tile.has_road = True
         self._built_roads.append([x, y])
         return PlaceRoadResult.SUCCESS
+
+    # ── Vehicle purchase / sale ──────────────────────────────────
+
+    def purchase_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Buy a vehicle if the player can afford it.
+
+        The vehicle must already be instantiated (Bus or HeavyGoods).
+        Its price is read from ``vehicle._price``.
+        Returns (success, message).
+        """
+        price = vehicle._price
+        if self._player_capital < price:
+            return False, "Insufficient funds"
+        self._player_capital -= price
+        self._owned_vehicles.append(vehicle)
+        self._check_bankruptcy()
+        return True, "Vehicle purchased"
+
+    def sell_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Sell an idle vehicle for a partial refund.
+
+        Only vehicles in garage can be sold.
+        Returns (success, message).
+        """
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if vehicle._state != VehicleState.IN_GARAGE:
+            return False, "Vehicle must be idle to sell"
+        refund = int(vehicle._price * self.VEHICLE_SELL_RATIO)
+        self._owned_vehicles.remove(vehicle)
+        self._player_capital += refund
+        return True, f"Vehicle sold for ${refund}"
+
+    def earn(self, amount: int) -> None:
+        """Add income to the player's capital."""
+        self._player_capital += amount
 
     def save_game_state(self, filepath: str) -> None:
         """Persist the current state to disk."""
