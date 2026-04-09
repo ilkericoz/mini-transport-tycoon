@@ -9,6 +9,8 @@ from src.core.SpeedType import SpeedType
 from src.core.map import Map
 from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
+from src.core.MultiTile import MultiTile
+from src.core.Stop import  Stop
 
 
 class PlaceRoadResult(Enum):
@@ -17,12 +19,12 @@ class PlaceRoadResult(Enum):
     TERRAIN_TOO_STEEP = "terrain_too_steep"
     INSUFFICIENT_FUNDS = "insufficient_funds"
 
-
 class GameState:
     """Tracks the mutable state of a running game session."""
 
     INITIAL_CAPITAL = 100_000
     ROAD_CONSTRUCTION_COST = 100
+    STOP_CONSTRUCTION_COST = 200
     TERRAFORM_RAISE_COST = 100
     TERRAFORM_LOWER_COST = 100
 
@@ -202,6 +204,58 @@ class GameState:
         tile.has_road = True
         self._built_roads.append([x, y])
         return PlaceRoadResult.SUCCESS
+    def place_stop(self,x,y):
+        can,ms = self._can_place_stop(x,y)
+        if not can:
+            return ms
+        if not self.spend(self.STOP_CONSTRUCTION_COST):
+            return 'Insufficient funds'
+        
+        tile = self._map.get_tile(x,y)
+        stop = Stop(x,y,32,32)
+        for n in self._map.get_neighbors(x,y):
+            if n and n.occupant and self._is_valid_stop_target(n.occupant):
+                stop.set_adjacent_target(n.occupant)
+                break
+        tile.set_content(stop)
+        return ms
+    
+    def demolish_stop(self,x,y):
+        can,ms = self._can_demolish_stop(x,y)
+        if not can:
+            return ms
+        tile = self._map.get_tile(x,y)
+        # stop = tile.occupant
+        tile.set_content(None)
+        return ms
+    
+    def _can_demolish_stop(self,x,y):
+        tile = self._map.get_tile(x,y)
+        if tile is None or tile.occupant is None:
+            return False, "Tile doesn't have stop"
+        stop = tile.occupant
+        if not isinstance(stop,Stop):
+            return False, "No stop here"
+        if stop.is_part_of_route():
+            return False, "Can't remove stop that is used in route"
+        return True, 'Successfully removed stop'
+    
+    def _can_place_stop(self,x,y):
+        tile = self._map.get_tile(x,y)
+
+        if tile is None:
+            return False, 'No tile'
+        if not tile.has_road:
+            return False, 'Must be on road'
+        if not tile.is_empty():
+            return False, 'Tile is occupied'
+        for neighbor in self._map.get_neighbors(x,y):
+            if neighbor.occupant and self._is_valid_stop_target(neighbor.occupant):
+                return True, 'ok'
+        return False, 'Stop must be near City or Facility'
+    
+    def _is_valid_stop_target(self, object):
+        return isinstance(object, MultiTile)
 
     def save_game_state(self, filepath: str) -> None:
         """Persist the current state to disk."""
