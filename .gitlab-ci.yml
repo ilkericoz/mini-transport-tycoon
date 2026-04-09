@@ -1,6 +1,7 @@
 stages:
   - test
   - lint
+  - deploy
 
 test:
   stage: test
@@ -23,3 +24,16 @@ lint:
   script:
     - ruff check src/
   allow_failure: true
+
+pages:
+  stage: deploy
+  dependencies:
+    - test
+  script:
+    - mv htmlcov/ public/
+  artifacts:
+    paths:
+      - public/
+  only:
+    - development
+    - master
