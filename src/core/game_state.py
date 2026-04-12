@@ -232,7 +232,7 @@ class GameState:
             return ActionStopResult.INSUFFICIENT_FUNDS
         
         tile = self._map.get_tile(x,y)
-        stop = Stop(x,y,32,32)
+        stop = Stop(x,y,46,48)
         for n in self._map.get_neighbors(x, y):
             if self._is_valid_stop_target(n.x, n.y):
                 # optional: store reference to the object on that tile

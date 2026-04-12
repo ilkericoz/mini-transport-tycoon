@@ -30,7 +30,7 @@ class PlayState(State):
 
         mode = self.game._window.mode
         if event.type == pygame.MOUSEMOTION:
-            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM):
+            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE):
                 self._hover_tile = self.game._window.screen_to_tile(event.pos)
                 if self._is_dragging and self._drag_start:
                     self._update_drag_path()
@@ -136,6 +136,25 @@ class PlayState(State):
                 hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
                 hover_surf.fill(color)
                 screen.blit(hover_surf, (sx, sy))
+        elif mode == GameMode.STOP_PLACE and self._hover_tile:
+            ts = MapRenderer.TILE_SIZE
+            cam_x, cam_y = self.game._window._camera.get_offset()
+            tile_x, tile_y = self._hover_tile
+
+            sx = int(tile_x * ts - cam_x)
+            sy = int(tile_y * ts - cam_y)
+
+            self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
+            # can_place, _ = self.game._game_state._can_place_stop(tile_x, tile_y)
+
+            # if can_place:
+            #     color = (0, 255, 0, 100)
+            # else:
+            #     color = (255, 80, 80, 120)
+
+            # surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
+            # surf.fill(color)
+            # screen.blit(surf, (sx, sy))
 
         #show cost of building/terraforming
         if self._hover_tile:
@@ -237,7 +256,11 @@ class PlayState(State):
         sx = int(tile_x * tile_size - cam_x)
         sy = int(tile_y * tile_size - cam_y)
         tile = self.game._map.get_tile(tile_x, tile_y)
-        is_valid = tile is not None and self.game._terrain.can_build(tile)
+        mode = self.game._window.mode
+        if mode==GameMode.ROAD_BUILD:
+            is_valid = tile is not None and self.game._terrain.can_build(tile)
+        elif mode == GameMode.STOP_PLACE:
+            is_valid, _ = self.game._game_state._can_place_stop(tile_x, tile_y)
         screen.blit(self._get_build_preview_surface(tile_size, is_valid), (sx, sy))
 
     def _get_build_preview_surface(

@@ -52,7 +52,7 @@ class GameWindow:
         self._sprite_manager.load_sheet("roads", "game/assets/images/roads.png", 48, 48)
         self._sprite_manager.load_sheet("city", "game/assets/images/city.png", 46, 46)
         self._sprite_manager.load_sheet("factory", "game/assets/images/factory.png", 92, 93)
-        self._sprite_manager.load_sheet("stop", "game/assets/images/stop.png", 54, 50)
+        self._sprite_manager.load_sheet("stop", "game/assets/images/stop.png", 46, 48)
 
         self._renderer = MapRenderer(game_map, self._sprite_manager, terrain)
         self._camera = Camera(
