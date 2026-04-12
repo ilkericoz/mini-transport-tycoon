@@ -6,3 +6,4 @@ class GameMode(Enum):
     TERRAFORM = auto()
     DEMOLISH = auto()
     SELECT = auto()
+    STOP_PLACE = auto()

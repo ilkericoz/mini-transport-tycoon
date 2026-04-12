@@ -52,7 +52,7 @@ class GameWindow:
         self._sprite_manager.load_sheet("roads", "game/assets/images/roads.png", 48, 48)
         self._sprite_manager.load_sheet("city", "game/assets/images/city.png", 46, 46)
         self._sprite_manager.load_sheet("factory", "game/assets/images/factory.png", 92, 93)
-        self._sprite_manager.load_sheet("stop", "game/assets/images/stop.png", 54, 50)
+        self._sprite_manager.load_sheet("stop", "game/assets/images/stop.png", 46, 48)
 
         self._renderer = MapRenderer(game_map, self._sprite_manager, terrain)
         self._camera = Camera(
@@ -272,7 +272,7 @@ class GameWindow:
         button_w = 100
         button_h = 40
         padding = 5
-        modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT]
+        modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT, GameMode.STOP_PLACE]
         screen_w, screen_h = self._screen.get_size()
         # num_buttons = len(modes)
         # total_width = num_buttons * button_w + (num_buttons - 1) * padding  # total width of toolbar

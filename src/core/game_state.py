@@ -25,11 +25,11 @@ class ActionStopResult(Enum):
     SUCCESS = "success"
     TILE_OCCUPIED = "tile_occupied"
     INSUFFICIENT_FUNDS = "insufficient_funds"
-    NOT_NEAR_CITY_OR_FACILITY = "not_near_city_or_facility" #place road
-    NO_ROAD = "no_road" #place road
-    NO_STOP = "no_stop" #demolish road
-    CANT_REMOVE_IN_ROUTE = "cant_remove_in_route"  #demolish road
-    NO_TILE = "no_tile"
+    NOT_NEAR_CITY_OR_FACILITY = "not_near_city_or_facility" #place stop
+    NO_ROAD = "not_on_road" #place stop
+    NO_STOP = "not_a_stop" #demolish stop
+    CANT_REMOVE_IN_ROUTE = "cant_remove_stop_in_route"  #demolish stop
+    NO_TILE = "not_on_tile"
 
 
 class GameState:
@@ -232,7 +232,7 @@ class GameState:
             return ActionStopResult.INSUFFICIENT_FUNDS
         
         tile = self._map.get_tile(x,y)
-        stop = Stop(x,y,32,32)
+        stop = Stop(x,y,46,48)
         for n in self._map.get_neighbors(x, y):
             if self._is_valid_stop_target(n.x, n.y):
                 # optional: store reference to the object on that tile
