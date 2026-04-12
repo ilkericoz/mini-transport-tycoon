@@ -67,6 +67,10 @@ class PlayState(State):
                 else:
                     self.game._window.show_feedback_label("Road demolished", 1.0)
                 return
+            if mode == GameMode.STOP_PLACE:
+                tx, ty = tile_pos
+                result = self.game._game_state.place_stop(tx,ty)
+                self.game._window.show_feedback_label(result.value.replace("_", " ").capitalize())
 
             if event.button == 1 and self._hover_tile:
                 if mode == GameMode.ROAD_BUILD:

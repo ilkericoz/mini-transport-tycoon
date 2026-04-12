@@ -25,11 +25,11 @@ class ActionStopResult(Enum):
     SUCCESS = "success"
     TILE_OCCUPIED = "tile_occupied"
     INSUFFICIENT_FUNDS = "insufficient_funds"
-    NOT_NEAR_CITY_OR_FACILITY = "not_near_city_or_facility" #place road
-    NO_ROAD = "no_road" #place road
-    NO_STOP = "no_stop" #demolish road
-    CANT_REMOVE_IN_ROUTE = "cant_remove_in_route"  #demolish road
-    NO_TILE = "no_tile"
+    NOT_NEAR_CITY_OR_FACILITY = "not_near_city_or_facility" #place stop
+    NO_ROAD = "not_on_road" #place stop
+    NO_STOP = "not_a_stop" #demolish stop
+    CANT_REMOVE_IN_ROUTE = "cant_remove_stop_in_route"  #demolish stop
+    NO_TILE = "not_on_tile"
 
 
 class GameState:
