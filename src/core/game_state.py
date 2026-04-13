@@ -50,6 +50,7 @@ class GameState:
         IronOre: 3,
         Steel: 8,
     }
+    CITY_IDLE_GROWTH_FACTOR = 0.05
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
@@ -179,9 +180,10 @@ class GameState:
                 self._handle_stop_arrival(vehicle)
 
         self._production_accumulator += game_speed
-        if self._production_accumulator >= self.PRODUCTION_INTERVAL:
+        while self._production_accumulator >= self.PRODUCTION_INTERVAL:
             self._production_accumulator -= self.PRODUCTION_INTERVAL
             self._tick_supply_demand()
+            self._tick_city_growth()
 
     # ── Stop management ──────────────────────────────────────────
 
@@ -209,9 +211,7 @@ class GameState:
                 self._push_passengers_to_stops(city, passengers)
 
     def _push_facility_goods_to_stops(self, facility: FacilityData) -> None:
-        nearby = self._get_nearby_stops(
-            facility.x, facility.y, facility.rows, facility.cols
-        )
+        nearby = self._get_nearby_stops_for_location(facility)
         if not nearby:
             return
         for cargo_type, amount in list(facility.storage.items()):
@@ -223,19 +223,39 @@ class GameState:
             facility.storage[cargo_type] = 0.0
 
     def _push_passengers_to_stops(self, city: CityData, passengers: float) -> None:
-        nearby = self._get_nearby_stops(city.x, city.y, city.rows, city.cols)
+        nearby = self._get_nearby_stops_for_location(city)
         if not nearby:
             return
         per_stop = passengers / len(nearby)
         for stop in nearby:
             stop.add_cargo("passenger", per_stop)
 
-    def _get_nearby_stops(
-        self, fx: int, fy: int, rows: int, cols: int
-    ) -> list[Stop]:
+    def _tick_city_growth(self) -> None:
+        for city in self._map.cities:
+            if hasattr(city, "apply_growth_cycle"):
+                city.apply_growth_cycle(
+                    game_map=self._map,
+                    idle_traffic=self.CITY_IDLE_GROWTH_FACTOR,
+                )
+            elif hasattr(city, "grow"):
+                city.grow(
+                    traffic_level=self.CITY_IDLE_GROWTH_FACTOR,
+                    game_map=self._map,
+                )
+            elif hasattr(city, "update"):
+                city.update(supply_factor=self.CITY_IDLE_GROWTH_FACTOR)
+
+    def _get_nearby_stops_for_location(self, location) -> list[Stop]:
+        location_tiles = tuple(self._iter_location_tiles(location))
+        if not location_tiles:
+            return []
         return [
             s for s in self._stops
-            if self._stop_is_near(s.position[0], s.position[1], fx, fy, rows, cols)
+            if self._stop_is_near_tiles(
+                s.position[0],
+                s.position[1],
+                location_tiles,
+            )
         ]
 
     @classmethod
@@ -247,6 +267,34 @@ class GameState:
                 if max(abs(sx - (fx + col)), abs(sy - (fy + row))) <= cls.SUPPLY_RADIUS:
                     return True
         return False
+
+    @classmethod
+    def _stop_is_near_tiles(
+        cls,
+        sx: int,
+        sy: int,
+        tiles: tuple[tuple[int, int], ...] | list[tuple[int, int]],
+    ) -> bool:
+        for tx, ty in tiles:
+            if max(abs(sx - tx), abs(sy - ty)) <= cls.SUPPLY_RADIUS:
+                return True
+        return False
+
+    def _iter_location_tiles(self, location):
+        if hasattr(location, "get_tiles"):
+            yield from location.get_tiles()
+            return
+
+        x = getattr(location, "x", None)
+        y = getattr(location, "y", None)
+        rows = getattr(location, "rows", None)
+        cols = getattr(location, "cols", None)
+        if None in (x, y, rows, cols):
+            return
+
+        for row in range(rows):
+            for col in range(cols):
+                yield (x + col, y + row)
 
     def spend(self, amount: int) -> bool:
         """Try to deduct money from the player's capital."""
@@ -320,16 +368,9 @@ class GameState:
         
         tile = self._map.get_tile(x,y)
         stop = Stop(x,y,46,48)
-        for n in self._map.get_neighbors(x, y):
-            if self._is_valid_stop_target(n.x, n.y):
-                # optional: store reference to the object on that tile
-                if hasattr(n, "occupant") and n.occupant:
-                    stop.set_neighbour_object(n.occupant)
-                break
-        # for n in self._map.get_neighbors(x,y):
-        #     if n and n.occupant and self._is_valid_stop_target(n.occupant):
-        #         stop.set_neighbour_object(n.occupant)
-        #         break
+        target = self._find_stop_target(x, y)
+        if target is not None:
+            stop.set_neighbour_object(target)
         tile.set_content(stop)
         return ms
     
@@ -392,6 +433,7 @@ class GameState:
     def process_delivery(self, stop: Stop, vehicle) -> int:
         """Unload cargo at a stop and credit the resulting income."""
         distance = getattr(vehicle, '_delivery_distance', 0.0)
+        self._ensure_stop_target(stop)
         cargo = stop.unload_vehicle(vehicle)
         if cargo is None:
             return 0
@@ -533,18 +575,38 @@ class GameState:
     # def _is_valid_stop_target(self, object) -> bool:
         # return isinstance(object, (CityData, FacilityData, MultiTile))
     def _is_valid_stop_target(self, x: int, y: int) -> bool:
+        return self._find_stop_target(x, y) is not None
+
+    def _ensure_stop_target(self, stop: Stop):
+        target = stop.get_neighbour_object()
+        if target is None:
+            target = self._find_stop_target(stop.position[0], stop.position[1])
+            if target is not None:
+                stop.set_neighbour_object(target)
+        return target
+
+    def _find_stop_target(self, x: int, y: int):
         for neighbor_tile in self._map.get_neighbors(x, y):
-            tx, ty = neighbor_tile.x, neighbor_tile.y
+            target = self._find_location_at_tile(neighbor_tile.x, neighbor_tile.y)
+            if target is not None:
+                return target
+        return None
 
-            for city in self._map.cities:
-                if tx >= city.x and tx < city.x + city.cols and ty >= city.y and ty < city.y + city.rows:
-                    return True
+    def _find_location_at_tile(self, x: int, y: int):
+        for city in self._map.cities:
+            if self._location_contains_tile(city, x, y):
+                return city
 
-            for facility in self._map.facilities:
-                if tx >= facility.x and tx < facility.x + facility.cols and ty >= facility.y and ty < facility.y + facility.rows:
-                    return True
+        for facility in self._map.facilities:
+            if self._location_contains_tile(facility, x, y):
+                return facility
 
-        return False
+        return None
+
+    def _location_contains_tile(self, location, x: int, y: int) -> bool:
+        if hasattr(location, "contains_tile"):
+            return location.contains_tile(x, y)
+        return any((tx, ty) == (x, y) for tx, ty in self._iter_location_tiles(location))
 
     @classmethod
     def _serialize_json_value(cls, value: Any) -> Any:
