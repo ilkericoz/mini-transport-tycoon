@@ -1,8 +1,8 @@
 """Map — the 2D grid of tiles."""
 
 from __future__ import annotations
-from dataclasses import dataclass
-from typing import Iterator
+from dataclasses import dataclass, field
+from typing import ClassVar, Iterator
 
 from src.core.tile import Tile
 
@@ -18,6 +18,15 @@ class CityData:
     population: int = 0
     demand: int = 100
 
+    PASSENGER_RATE: ClassVar[float] = 0.5   # passengers generated per production tick per 100 pop
+    MAX_PASSENGERS: ClassVar[float] = 20.0  # cap per tick
+
+    def generate_passengers(self) -> float:
+        """Return how many passengers this city produces this production tick."""
+        if self.population <= 0:
+            return 0.0
+        return min(self.population / 100.0 * self.PASSENGER_RATE, self.MAX_PASSENGERS)
+
 
 @dataclass
 class FacilityData:
@@ -29,6 +38,29 @@ class FacilityData:
     name: str
     facility_type: str  # e.g. "farm", "mine", "steel_mill"
     demand: int = 50
+    storage: dict = field(default_factory=dict)  # cargo_type (str) -> float
+
+    MAX_STORAGE: ClassVar[int] = 20
+    _PRODUCTION: ClassVar[dict] = {
+        "farm": {"rice": 1.0},
+        "mine": {"iron_ore": 1.0},
+        "steel_mill": {"steel": 1.0},
+    }
+    _CONSUMES: ClassVar[dict] = {
+        "steel_mill": {"iron_ore": 2.0},
+    }
+
+    def produce(self) -> None:
+        """Run one production tick: consume inputs (if any) and output goods."""
+        ft = self.facility_type
+        for mat, amt in self._CONSUMES.get(ft, {}).items():
+            if self.storage.get(mat, 0) < amt:
+                return  # not enough input material
+        for mat, amt in self._CONSUMES.get(ft, {}).items():
+            self.storage[mat] = self.storage.get(mat, 0) - amt
+        for mat, amt in self._PRODUCTION.get(ft, {}).items():
+            current = self.storage.get(mat, 0)
+            self.storage[mat] = min(current + amt, self.MAX_STORAGE)
 
 
 class Map:
