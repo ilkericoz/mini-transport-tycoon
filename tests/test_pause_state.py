@@ -164,6 +164,17 @@ def test_exit_to_desktop_always_opens_confirmation(monkeypatch, tmp_path):
     assert pause_state._confirm_dialog.action_long_desc == "Exit to desktop and close the game?"
 
 
+def test_exit_to_desktop_warns_about_unsaved_progress(monkeypatch, tmp_path):
+    pause_state = _make_pause_state(monkeypatch, tmp_path)
+    monkeypatch.setattr(pause_state, "_has_unsaved_progress", lambda: True)
+
+    pause_state._exit_to_desktop()
+
+    assert pause_state.game.quit_calls == 0
+    assert pause_state._pending_action == "exit_to_desktop"
+    assert "unsaved progress" in pause_state._confirm_dialog.action_long_desc.lower()
+
+
 def test_confirmed_exit_action_calls_game_quit(monkeypatch, tmp_path):
     pause_state = _make_pause_state(monkeypatch, tmp_path)
     pause_state._pending_action = "exit_to_desktop"
@@ -178,5 +189,24 @@ def test_confirmed_exit_action_calls_game_quit(monkeypatch, tmp_path):
     pause_state._handle_confirmed_action()
 
     assert pause_state.game.quit_calls == 1
+    assert pause_state._confirm_dialog is None
+    assert pause_state._pending_action is None
+
+
+def test_escape_dismisses_confirmation_dialog(monkeypatch, tmp_path):
+    pause_state = _make_pause_state(monkeypatch, tmp_path)
+    dialog = DummyDialog(
+        pygame.Rect(0, 0, 320, 220),
+        "Exit to desktop and close the game?",
+        pause_state.manager,
+        "Exit to Desktop",
+        "Exit",
+    )
+    pause_state._pending_action = "exit_to_desktop"
+    pause_state._confirm_dialog = dialog
+
+    pause_state.handle_event(pygame.event.Event(pygame.KEYDOWN, {"key": pygame.K_ESCAPE}))
+
+    assert dialog.killed is True
     assert pause_state._confirm_dialog is None
     assert pause_state._pending_action is None

@@ -60,7 +60,7 @@ class PauseState(State):
 
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             if self._confirm_dialog is not None:
-                self._confirm_dialog.kill()
+                self._dismiss_confirmation()
                 return
             self._resume()
             return
@@ -183,6 +183,12 @@ class PauseState(State):
             self.game.reset()
         elif action == "exit_to_desktop":
             self.game.quit()
+
+    def _dismiss_confirmation(self) -> None:
+        if self._confirm_dialog is None:
+            return
+        self._confirm_dialog.kill()
+        self._clear_confirmation()
 
     def _clear_confirmation(self) -> None:
         self._confirm_dialog = None
