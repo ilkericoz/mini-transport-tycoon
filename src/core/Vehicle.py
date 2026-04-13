@@ -26,9 +26,12 @@ class Vehicle():
         self._state = state
         self._route = route
         self._maintenance_level = maintenance_level
+        self._just_arrived = False
+        self._delivery_distance = 0.0
 
     #when game_speed added:
     def travel(self,game_speed=1) -> bool:
+        self._just_arrived = False
         if self._state == vs.BROKEN:
             return False
         if self._route is None or not self._route.stops:
@@ -36,7 +39,7 @@ class Vehicle():
         next_stop = self._route.get_next_stop()
         if next_stop is None:
             return False
-        # current_stop = self._route.get_current_stop()   
+        # current_stop = self._route.get_current_stop()
         destination_x = next_stop.x
         destination_y = next_stop.y
         current_x, current_y = self._current_position
@@ -46,6 +49,7 @@ class Vehicle():
             self._current_position = (destination_x, destination_y)
             self._route.advance()
             self._gasoline_liters = self._gasoline_capacity
+            self._just_arrived = True
             return True
         length = max((dx**2 +dy**2)**0.5,1)
         step_x = self._speed *game_speed * (dx / length)
@@ -58,6 +62,8 @@ class Vehicle():
         self._current_position = (new_x, new_y)
         self._gasoline_liters -= distance * 0.01
         self._age +=1
+        if self._cargo is not None:
+            self._delivery_distance += distance
         # self._maintenance_interval +=1
         # self._check_age()
         # self._check_maintenance()
@@ -73,9 +79,8 @@ class Vehicle():
             return
         if not isinstance(new_load, self._cargo_type):
             raise TypeError(f"{self._name} can only carry {self._cargo_type.__name__}")
-        # if new_load.weight <= self._capacity:
-        #     self._cargo = new_load
         self._cargo = new_load
+        self._delivery_distance = 0.0
     
     def unload(self):# -> Entity
         load = self._cargo

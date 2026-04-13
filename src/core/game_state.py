@@ -175,6 +175,8 @@ class GameState:
 
         for vehicle in self._owned_vehicles:
             vehicle.travel(game_speed)
+            if getattr(vehicle, '_just_arrived', False):
+                self._handle_stop_arrival(vehicle)
 
         self._production_accumulator += game_speed
         if self._production_accumulator >= self.PRODUCTION_INTERVAL:
@@ -376,21 +378,43 @@ class GameState:
         """Add income to the player's capital."""
         self._player_capital += amount
 
-    def calculate_delivery_income(self, cargo) -> int:
-        """Calculate income for a delivered cargo payload."""
+    def calculate_delivery_income(self, cargo, distance: float = 0.0) -> int:
+        """Calculate income for a delivered cargo payload.
+
+        Income scales with cargo amount, per-unit rate, and delivery distance.
+        """
         if cargo is None:
             return 0
-        return int(cargo.amount * self.DELIVERY_RATES.get(type(cargo), 0))
+        base = cargo.amount * self.DELIVERY_RATES.get(type(cargo), 0)
+        distance_multiplier = 1.0 + distance * 0.1  # +10% per tile traveled
+        return int(base * distance_multiplier)
 
     def process_delivery(self, stop: Stop, vehicle) -> int:
         """Unload cargo at a stop and credit the resulting income."""
+        distance = getattr(vehicle, '_delivery_distance', 0.0)
         cargo = stop.unload_vehicle(vehicle)
         if cargo is None:
             return 0
 
-        income = self.calculate_delivery_income(cargo)
+        income = self.calculate_delivery_income(cargo, distance)
         self.earn(income)
         return income
+
+    def _handle_stop_arrival(self, vehicle) -> None:
+        """Called when a vehicle arrives at a route stop — unload then load."""
+        route = getattr(vehicle, '_route', None)
+        if route is None:
+            return
+        current_stop = route.get_current_stop()
+        if current_stop is None:
+            return
+
+        # Unload cargo and earn revenue
+        if getattr(vehicle, '_cargo', None) is not None:
+            self.process_delivery(current_stop, vehicle)
+
+        # Load new cargo from the stop
+        current_stop.load_vehicle(vehicle)
 
     # ── Route management ─────────────────────────────────────────
 
