@@ -326,13 +326,26 @@ class GameState:
             return None, msg
         route = Route(stops, game_map=self._map, loop=True)
         self._routes.append(route)
+        for stop in route.stops:
+            stop.add_route(route)
         return route, "Route created"
+
+    def assign_vehicle_to_route(self, vehicle, route: Route) -> tuple[bool, str]:
+        """Assign an owned vehicle to a managed route."""
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if route not in self._routes:
+            return False, "Route not found"
+        vehicle._route = route
+        return True, "Vehicle assigned"
 
     def delete_route(self, route: Route) -> None:
         """Remove a route and idle all vehicles assigned to it."""
         for vehicle in self._owned_vehicles:
             if getattr(vehicle, '_route', None) is route:
                 vehicle._route = None
+        for stop in route.stops:
+            stop.remove_route(route)
         if route in self._routes:
             self._routes.remove(route)
 
