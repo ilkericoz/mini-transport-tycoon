@@ -12,6 +12,7 @@ from src.core.Stop import Stop
 from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
 from src.core.VehicleState import VehicleState
+from src.core.entities import IronOre, Passenger, Rice, Steel
 
 
 
@@ -41,6 +42,12 @@ class GameState:
     TERRAFORM_RAISE_COST = 100
     TERRAFORM_LOWER_COST = 100
     VEHICLE_SELL_RATIO = 0.5  # sell back at 50% of purchase price
+    DELIVERY_RATES = {
+        Passenger: 5,
+        Rice: 4,
+        IronOre: 3,
+        Steel: 8,
+    }
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
@@ -290,6 +297,22 @@ class GameState:
     def earn(self, amount: int) -> None:
         """Add income to the player's capital."""
         self._player_capital += amount
+
+    def calculate_delivery_income(self, cargo) -> int:
+        """Calculate income for a delivered cargo payload."""
+        if cargo is None:
+            return 0
+        return int(cargo.amount * self.DELIVERY_RATES.get(type(cargo), 0))
+
+    def process_delivery(self, stop: Stop, vehicle) -> int:
+        """Unload cargo at a stop and credit the resulting income."""
+        cargo = stop.unload_vehicle(vehicle)
+        if cargo is None:
+            return 0
+
+        income = self.calculate_delivery_income(cargo)
+        self.earn(income)
+        return income
 
     # ── Route management ─────────────────────────────────────────
 
