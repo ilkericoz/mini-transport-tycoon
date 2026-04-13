@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Any
 
 from src.core.SpeedType import SpeedType
-from src.core.map import Map
+from src.core.map import Map, CityData, FacilityData
 from src.core.Route import Route, validate_route
 from src.core.Stop import Stop
 from src.core.terrain import Terrain
@@ -42,6 +42,8 @@ class GameState:
     TERRAFORM_RAISE_COST = 100
     TERRAFORM_LOWER_COST = 100
     VEHICLE_SELL_RATIO = 0.5  # sell back at 50% of purchase price
+    PRODUCTION_INTERVAL = 5.0   # seconds of game-time between production ticks
+    SUPPLY_RADIUS = 4            # Chebyshev distance for stop-to-facility proximity
     DELIVERY_RATES = {
         Passenger: 5,
         Rice: 4,
@@ -82,6 +84,8 @@ class GameState:
         self._built_roads = list(built_roads or [])
         self._routes: list[Route] = []
         self._demands = list(demands or [])
+        self._stops: list[Stop] = []
+        self._production_accumulator: float = 0.0
         self._running = running
         self._speed = SpeedType(speed)
         self._is_over = is_over
@@ -132,6 +136,10 @@ class GameState:
         return self._routes
 
     @property
+    def stops(self) -> list[Stop]:
+        return self._stops
+
+    @property
     def running(self) -> bool:
         return self._running
 
@@ -157,7 +165,7 @@ class GameState:
         self._speed = SpeedType(speed)
 
     def tick(self, delta_time: float) -> None:
-        """Advance the vehicle simulation by one frame."""
+        """Advance the simulation by one frame."""
         if not self._running or self._is_over or delta_time <= 0:
             return
 
@@ -167,6 +175,76 @@ class GameState:
 
         for vehicle in self._owned_vehicles:
             vehicle.travel(game_speed)
+
+        self._production_accumulator += game_speed
+        if self._production_accumulator >= self.PRODUCTION_INTERVAL:
+            self._production_accumulator -= self.PRODUCTION_INTERVAL
+            self._tick_supply_demand()
+
+    # ── Stop management ──────────────────────────────────────────
+
+    def add_stop(self, stop: Stop) -> None:
+        """Register a stop so it participates in supply/demand accumulation."""
+        if stop not in self._stops:
+            self._stops.append(stop)
+
+    def remove_stop(self, stop: Stop) -> None:
+        """Unregister a stop."""
+        if stop in self._stops:
+            self._stops.remove(stop)
+
+    # ── Supply / demand simulation ────────────────────────────────
+
+    def _tick_supply_demand(self) -> None:
+        """One production cycle: facilities produce goods, cities generate passengers."""
+        for facility in self._map.facilities:
+            facility.produce()
+            self._push_facility_goods_to_stops(facility)
+
+        for city in self._map.cities:
+            passengers = city.generate_passengers()
+            if passengers > 0:
+                self._push_passengers_to_stops(city, passengers)
+
+    def _push_facility_goods_to_stops(self, facility: FacilityData) -> None:
+        nearby = self._get_nearby_stops(
+            facility.x, facility.y, facility.rows, facility.cols
+        )
+        if not nearby:
+            return
+        for cargo_type, amount in list(facility.storage.items()):
+            if amount <= 0:
+                continue
+            per_stop = amount / len(nearby)
+            for stop in nearby:
+                stop.add_cargo(cargo_type, per_stop)
+            facility.storage[cargo_type] = 0.0
+
+    def _push_passengers_to_stops(self, city: CityData, passengers: float) -> None:
+        nearby = self._get_nearby_stops(city.x, city.y, city.rows, city.cols)
+        if not nearby:
+            return
+        per_stop = passengers / len(nearby)
+        for stop in nearby:
+            stop.add_cargo("passenger", per_stop)
+
+    def _get_nearby_stops(
+        self, fx: int, fy: int, rows: int, cols: int
+    ) -> list[Stop]:
+        return [
+            s for s in self._stops
+            if self._stop_is_near(s.position[0], s.position[1], fx, fy, rows, cols)
+        ]
+
+    @classmethod
+    def _stop_is_near(
+        cls, sx: int, sy: int, fx: int, fy: int, rows: int, cols: int
+    ) -> bool:
+        for row in range(rows):
+            for col in range(cols):
+                if max(abs(sx - (fx + col)), abs(sy - (fy + row))) <= cls.SUPPLY_RADIUS:
+                    return True
+        return False
 
     def spend(self, amount: int) -> bool:
         """Try to deduct money from the player's capital."""
