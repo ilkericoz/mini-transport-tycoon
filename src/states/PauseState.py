@@ -170,9 +170,11 @@ class PauseState(State):
 
         panel_rect = self._save_panel_rect(screen)
         padding = 20
-        list_width, list_height = 460, 150
-        entry_width, entry_height = 460, 40
-        button_width, button_height = 225, 45
+        _, list_height = 460, 150
+        # list_width, list_height = 460, 150
+        # entry_width, entry_height = 460, 40
+        button_width, _ = 225, 45
+        # button_width, button_height = 225, 45
         button_gap = 10
 
         left = panel_rect.left + padding

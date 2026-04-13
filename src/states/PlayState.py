@@ -60,13 +60,14 @@ class PlayState(State):
                 return
 
             if mode == GameMode.DEMOLISH and tile_pos and event.button == 1:
-                tx, ty = tile_pos
-                result = self.game._game_state.demolish_road(tx, ty)
-                if result != "success":
-                    self.game._window.show_feedback_label(result)
-                else:
-                    self.game._window.show_feedback_label("Road demolished", 1.0)
-                return
+                self._demolish_mode(tile_pos)
+                # tx, ty = tile_pos
+                # result = self.game._game_state.demolish_road(tx, ty)
+                # if result != "success":
+                #     self.game._window.show_feedback_label(result)
+                # else:
+                #     self.game._window.show_feedback_label("Road demolished", 1.0)
+                # return
             if mode == GameMode.STOP_PLACE:
                 tx, ty = tile_pos
                 result = self.game._game_state.place_stop(tx,ty)
@@ -281,3 +282,27 @@ class PlayState(State):
 
         self._build_preview_cache[is_valid] = preview
         return preview
+
+    def _demolish_mode(self,tile_pos):
+        tx, ty = tile_pos
+        tile = self.game._map.get_tile(tx, ty)
+        if tile is None:
+            return
+        
+        from src.core.Stop import Stop
+
+        if tile.occupant and isinstance(tile.occupant, Stop):
+            can, result = self.game._game_state.can_demolish_stop(tx, ty)
+
+            if can:
+                result = self.game._game_state.demolish_stop(tx, ty)
+            self.game._window.show_feedback_label(
+                result.value.replace("_", " ").capitalize()
+            )
+            return
+        result = self.game._game_state.demolish_road(tx, ty)
+        if result != "success":
+            self.game._window.show_feedback_label(result)
+        else:
+            self.game._window.show_feedback_label("Road demolished", 1.0)
+        return
