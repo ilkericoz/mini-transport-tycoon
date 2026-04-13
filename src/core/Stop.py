@@ -20,5 +20,49 @@ class Stop(TileContent):
     
     def remove_route(self, route):
         self._routes.discard(route)
+
     def is_part_of_route(self):
         return len(self._routes)>0
+
+    def load_vehicle(self, vehicle):
+        if self._neighbour_object is None or getattr(vehicle, "_cargo", None) is not None:
+            return None
+
+        cargo_type = getattr(vehicle, "_cargo_type", None)
+        capacity = getattr(vehicle, "_capacity", 0)
+        if cargo_type is None or capacity <= 0:
+            return None
+
+        if hasattr(self._neighbour_object, "take"):
+            amount = self._neighbour_object.take(cargo_type, capacity)
+            if amount <= 0:
+                return None
+            cargo = cargo_type(amount)
+            vehicle.load(cargo)
+            return cargo
+
+        from src.core.entities import Passenger
+
+        if (
+            isinstance(cargo_type, type)
+            and issubclass(cargo_type, Passenger)
+            and hasattr(self._neighbour_object, "take_waiting_passengers")
+        ):
+            cargo = self._neighbour_object.take_waiting_passengers(capacity)
+            if cargo is None:
+                return None
+            vehicle.load(cargo)
+            return cargo
+
+        return None
+
+    def unload_vehicle(self, vehicle):
+        if self._neighbour_object is None or getattr(vehicle, "_cargo", None) is None:
+            return None
+
+        cargo = vehicle.unload()
+        if hasattr(self._neighbour_object, "receive_cargo"):
+            self._neighbour_object.receive_cargo(cargo)
+        elif hasattr(self._neighbour_object, "add"):
+            self._neighbour_object.add(cargo)
+        return cargo
