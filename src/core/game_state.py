@@ -559,7 +559,7 @@ class GameState:
         stop = tile.occupant
         if tile.occupant is None or not isinstance(stop,Stop):
             return False, ActionStopResult.NO_STOP
-        if stop.is_part_of_route():
+        if stop.is_part_of_route() or self._is_stop_part_of_route(stop):
             return False, ActionStopResult.CANT_REMOVE_IN_ROUTE
         return True, ActionStopResult.SUCCESS
     
@@ -575,6 +575,12 @@ class GameState:
         if not self._is_valid_stop_target(x, y):
             return False, ActionStopResult.NOT_NEAR_CITY_OR_FACILITY
         return True, ActionStopResult.SUCCESS
+    def _is_stop_part_of_route(self,stop):
+        for route in self.routes:
+            for r_stop in route.stops:
+                if r_stop == stop:
+                    return True
+        return False
         # for neighbor in self._map.get_neighbors(x,y):
         #     if neighbor.occupant and self._is_valid_stop_target(neighbor.occupant):
         #         return True, ActionStopResult.SUCCESS
