@@ -1,19 +1,34 @@
-import os
+from __future__ import annotations
+
 import pygame
 import pygame_gui
+
+from src.infra.save_slots import (
+    NO_SAVES_MESSAGE,
+    SAVE_DIR,
+    SaveSlot,
+    format_save_slot_label,
+    list_save_slots,
+)
 from src.states.State import State
-SAVE_DIR = "saves"
-SAVE_FILE = "savegame.json"
+
 
 class LoadGameState(State):
-    def __init__(self, game, screen_size=(1024, 768)):
+    def __init__(
+        self,
+        game,
+        screen_size: tuple[int, int] = (1024, 768),
+        save_dir: str = SAVE_DIR,
+    ):
         super().__init__(game)
         self.screen_size = screen_size
-        self.manager = pygame_gui.UIManager(screen_size, 'game/assets/theme.json')
+        self.save_dir = save_dir
+        self.manager = pygame_gui.UIManager(screen_size, "game/assets/theme.json")
         self.save_list = None
         self.load_button = None
         self.back_button = None
-        self.selected_index = 0
+        self._save_slots_by_label: dict[str, SaveSlot] = {}
+        self._selected_save_label: str | None = None
         self._build_ui()
         background = pygame.image.load("game/assets/images/bg.png").convert()
         self.background = pygame.transform.scale(background, (screen_size[0], screen_size[1]))
@@ -22,22 +37,23 @@ class LoadGameState(State):
 
     def handle_event(self, event):
         self.manager.process_events(event)
-        if event.type == pygame_gui.UI_SELECTION_LIST_NEW_SELECTION:
-            if event.ui_element == self.save_list:
-                selection = self.save_list.get_single_selection()
-                if selection and "(Empty)" not in selection:
-                    self.load_button.enable()
-                else:
-                    self.load_button.disable()
+
+        if (
+            event.type == pygame_gui.UI_SELECTION_LIST_NEW_SELECTION
+            and event.ui_element == self.save_list
+        ):
+            self._handle_save_selection()
+            return
+
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
             if event.ui_element == self.back_button:
                 from src.states.MainMenuState import MainMenuState
-                self.game.change_state(MainMenuState(self.game))
 
+                self.game.change_state(MainMenuState(self.game))
             elif event.ui_element == self.load_button:
-                filepath = os.path.join(SAVE_DIR, SAVE_FILE)
-                if os.path.exists(filepath) and self.save_list.get_single_selection() != "No saves found":
-                    self.game.load_game(filepath)
+                selected_save = self._get_selected_save_slot()
+                if selected_save is not None:
+                    self.game.load_game(str(selected_save.path))
 
     def update(self, dt):
         self.manager.update(dt)
@@ -55,61 +71,70 @@ class LoadGameState(State):
         title_rect = title.get_rect(center=(current_size[0] // 2, 200))
         screen.blit(title, title_rect)
         self.manager.draw_ui(screen)
-    
-    def _build_ui(self):
-        center_x, center_y = self.screen_size[0] // 2, self.screen_size[1]//2
-        saves = []
-        filepath = os.path.join(SAVE_DIR, SAVE_FILE)
-        if os.path.exists(filepath):
-            saves.append("Save Slot 1")
-        else:
-            saves.append("No saves found")
 
+    def _build_ui(self):
         self.save_list = pygame_gui.elements.UISelectionList(
-            relative_rect=pygame.Rect(0, 0, 300, 100),
-            item_list=saves,
-            manager=self.manager)
-        self.save_list.set_relative_position((center_x - 300 // 2, center_y - 100))
+            relative_rect=pygame.Rect(0, 0, 420, 140),
+            item_list=[NO_SAVES_MESSAGE],
+            manager=self.manager,
+        )
 
         self.back_button = pygame_gui.elements.UIButton(
-            relative_rect=pygame.Rect(0, 0, 140, 50),
-            text="Back to main menu",
-            manager=self.manager
+            relative_rect=pygame.Rect(0, 0, 180, 50),
+            text="Back to Main Menu",
+            manager=self.manager,
         )
-        self.back_button.set_relative_position((center_x - 140 - 20 // 2, center_y + 20))
 
         self.load_button = pygame_gui.elements.UIButton(
-            relative_rect=pygame.Rect(0, 0, 140, 50),
-            text="Load",
-            manager=self.manager
+            relative_rect=pygame.Rect(0, 0, 180, 50),
+            text="Load Game",
+            manager=self.manager,
         )
-        self.load_button.set_relative_position((center_x + 20 // 2, center_y + 20))
-        self.save_list.selected_item = None
+
+        self._refresh_save_list()
         self.load_button.disable()
-    
+
+    def _refresh_save_list(self) -> None:
+        save_slots = list_save_slots(self.save_dir)
+        self._save_slots_by_label = {
+            format_save_slot_label(save_slot): save_slot for save_slot in save_slots
+        }
+        item_list = list(self._save_slots_by_label)
+        if not item_list:
+            item_list = [NO_SAVES_MESSAGE]
+        self.save_list.set_item_list(item_list)
+        self._selected_save_label = None
+        self.load_button.disable()
+
+    def _handle_save_selection(self) -> None:
+        selected_label = self.save_list.get_single_selection()
+        if selected_label in self._save_slots_by_label:
+            self._selected_save_label = selected_label
+            self.load_button.enable()
+            return
+
+        self._selected_save_label = None
+        self.load_button.disable()
+
+    def _get_selected_save_slot(self) -> SaveSlot | None:
+        if self._selected_save_label is None:
+            return None
+        return self._save_slots_by_label.get(self._selected_save_label)
+
     def _update_layout(self, screen):
         width, height = screen.get_size()
 
         center_x = width // 2
         center_y = height // 2
-
-        list_width, list_height = 300, 100
-        btn_w = 140
+        list_width, list_height = 420, 140
+        button_width = 180
+        button_height = 50
         spacing = 20
 
-        # Save list (above buttons)
-        self.save_list.set_relative_position((
-            center_x - list_width // 2,
-            center_y - list_height - spacing
-        ))
-
-        # Buttons (same row, like a split layout)
-        self.back_button.set_relative_position((
-            center_x - btn_w - spacing // 2,
-            center_y
-        ))
-
-        self.load_button.set_relative_position((
-            center_x + spacing // 2,
-            center_y
-        ))
+        self.save_list.set_relative_position(
+            (center_x - list_width // 2, center_y - list_height - spacing)
+        )
+        self.back_button.set_relative_position(
+            (center_x - button_width - spacing // 2, center_y)
+        )
+        self.load_button.set_relative_position((center_x + spacing // 2, center_y))

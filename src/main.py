@@ -25,7 +25,8 @@ class Game:
         self._game_state = GameState(game_map=self._map)
         self._terrain = Terrain(self._map)
         # Build the UI
-        self._window = GameWindow(self._map, self._terrain,self._game_state)
+        self._window = GameWindow(self._map, self._terrain, self._game_state)
+        self.current_save_path: str | None = None
 
         self._state = MainMenuState(self)
 
@@ -52,6 +53,7 @@ class Game:
         self._game_state = GameState(game_map=self._map)
         self._terrain = Terrain(self._map)
         self._window = GameWindow(self._map, self._terrain, self._game_state)
+        self.current_save_path = None
         self._state = MainMenuState(self)
 
     def load_game(self, filepath: str) -> None:
@@ -61,6 +63,7 @@ class Game:
         self._map = self._game_state.game_map
         self._terrain = Terrain(self._map)
         self._window = GameWindow(self._map, self._terrain, self._game_state)
+        self.current_save_path = filepath
         self._state = PlayState(self)
 
     def quit(self) -> None:
