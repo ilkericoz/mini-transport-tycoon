@@ -1,4 +1,4 @@
-"""Tests for pause menu exit and unsaved-progress handling."""
+"""Tests for pause menu save management and quit confirmations."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from pathlib import Path
 import pygame
 
 from src.core.game_state import GameState
+from src.infra.save_slots import NO_SAVES_MESSAGE, format_save_slot_label, list_save_slots
 from src.states import PauseState as pause_state_module
 
 
@@ -29,9 +30,63 @@ class DummyButton:
         self.relative_rect = relative_rect
         self.text = text
         self.manager = manager
+        self.enabled = True
+        self.killed = False
 
     def set_relative_position(self, position) -> None:
         self.relative_rect.topleft = position
+
+    def enable(self) -> None:
+        self.enabled = True
+
+    def disable(self) -> None:
+        self.enabled = False
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+class DummySelectionList:
+    def __init__(self, relative_rect, item_list, manager) -> None:
+        self.relative_rect = relative_rect
+        self.item_list = list(item_list)
+        self.manager = manager
+        self.selected_item = None
+        self.killed = False
+
+    def set_relative_position(self, position) -> None:
+        self.relative_rect.topleft = position
+
+    def set_item_list(self, item_list) -> None:
+        self.item_list = list(item_list)
+        self.selected_item = None
+
+    def get_single_selection(self):
+        return self.selected_item
+
+    def kill(self) -> None:
+        self.killed = True
+
+
+class DummyTextEntryLine:
+    def __init__(self, relative_rect, manager, placeholder_text=None) -> None:
+        self.relative_rect = relative_rect
+        self.manager = manager
+        self.placeholder_text = placeholder_text
+        self._text = ""
+        self.killed = False
+
+    def set_relative_position(self, position) -> None:
+        self.relative_rect.topleft = position
+
+    def set_text(self, text: str) -> None:
+        self._text = text
+
+    def get_text(self) -> str:
+        return self._text
+
+    def kill(self) -> None:
+        self.killed = True
 
 
 class DummyDialog:
@@ -77,6 +132,7 @@ class DummyGame:
     def __init__(self, game_state: GameState | None = None) -> None:
         self._game_state = game_state or GameState()
         self._window = DummyWindow()
+        self.current_save_path: str | None = None
         self.reset_calls = 0
         self.quit_calls = 0
         self.state_changes: list[object] = []
@@ -91,41 +147,135 @@ class DummyGame:
         self.state_changes.append(new_state)
 
 
-def _patch_pause_ui(monkeypatch, tmp_path: Path) -> None:
+def _patch_pause_ui(monkeypatch) -> None:
     monkeypatch.setattr(pause_state_module.pygame_gui, "UIManager", DummyManager)
     monkeypatch.setattr(pause_state_module.pygame_gui.elements, "UIButton", DummyButton)
+    monkeypatch.setattr(
+        pause_state_module.pygame_gui.elements,
+        "UISelectionList",
+        DummySelectionList,
+    )
+    monkeypatch.setattr(
+        pause_state_module.pygame_gui.elements,
+        "UITextEntryLine",
+        DummyTextEntryLine,
+    )
     monkeypatch.setattr(
         pause_state_module.pygame_gui.windows,
         "UIConfirmationDialog",
         DummyDialog,
     )
-    monkeypatch.setattr(pause_state_module, "SAVE_DIR", str(tmp_path))
-    monkeypatch.setattr(
-        pause_state_module,
-        "SAVE_FILEPATH",
-        str(tmp_path / "savegame.sqlite"),
-    )
 
 
 def _make_pause_state(monkeypatch, tmp_path: Path, game_state: GameState | None = None):
-    _patch_pause_ui(monkeypatch, tmp_path)
-    return pause_state_module.PauseState(DummyGame(game_state), DummyPlayState())
+    _patch_pause_ui(monkeypatch)
+    return pause_state_module.PauseState(
+        DummyGame(game_state), DummyPlayState(), save_dir=str(tmp_path)
+    )
 
 
-def test_has_unsaved_progress_is_false_when_save_matches_state(monkeypatch, tmp_path):
+def _select_first_save(pause_state) -> str:
+    label = next(iter(pause_state._save_slots_by_label))
+    pause_state._save_slot_list.selected_item = label
+    pause_state._handle_save_slot_selection()
+    return label
+
+
+def test_has_unsaved_progress_is_false_when_current_save_matches_state(
+    monkeypatch, tmp_path
+):
     pause_state = _make_pause_state(monkeypatch, tmp_path, GameState())
-
-    pause_state.game._game_state.save_game_state(pause_state_module.SAVE_FILEPATH)
+    filepath = tmp_path / "slot_a.sqlite"
+    pause_state.game._game_state.save_game_state(str(filepath))
+    pause_state.game.current_save_path = str(filepath)
 
     assert pause_state._has_unsaved_progress() is False
 
 
-def test_has_unsaved_progress_is_true_when_state_differs_from_save(monkeypatch, tmp_path):
+def test_has_unsaved_progress_is_true_when_state_differs_from_current_save(
+    monkeypatch, tmp_path
+):
     pause_state = _make_pause_state(monkeypatch, tmp_path, GameState())
-    pause_state.game._game_state.save_game_state(pause_state_module.SAVE_FILEPATH)
+    filepath = tmp_path / "slot_a.sqlite"
+    pause_state.game._game_state.save_game_state(str(filepath))
+    pause_state.game.current_save_path = str(filepath)
     pause_state.game._game_state.spend(100)
 
     assert pause_state._has_unsaved_progress() is True
+
+
+def test_open_save_menu_shows_no_saves_found_when_directory_is_empty(
+    monkeypatch, tmp_path
+):
+    pause_state = _make_pause_state(monkeypatch, tmp_path)
+
+    pause_state._open_save_menu()
+
+    assert pause_state._save_menu_active is True
+    assert pause_state._save_slot_list.item_list == [NO_SAVES_MESSAGE]
+    assert pause_state._btn_overwrite_save.enabled is False
+    assert pause_state._btn_delete_save.enabled is False
+
+
+def test_open_save_menu_lists_save_names_with_timestamps(monkeypatch, tmp_path):
+    save_path = tmp_path / "Campaign One.sqlite"
+    GameState().save_game_state(str(save_path))
+
+    pause_state = _make_pause_state(monkeypatch, tmp_path)
+    pause_state._open_save_menu()
+
+    expected_label = format_save_slot_label(list_save_slots(str(tmp_path))[0])
+
+    assert pause_state._save_slot_list.item_list == [expected_label]
+
+
+def test_create_save_writes_named_slot_and_tracks_it(monkeypatch, tmp_path):
+    pause_state = _make_pause_state(monkeypatch, tmp_path)
+    pause_state._open_save_menu()
+    pause_state._save_name_entry.set_text("Campaign Alpha")
+
+    pause_state._create_save()
+
+    save_path = tmp_path / "Campaign Alpha.sqlite"
+    assert save_path.exists()
+    assert pause_state.game.current_save_path == str(save_path)
+    assert pause_state.game._window.feedback_messages[-1] == ("Game saved!", 2.0)
+    assert any(
+        label.startswith("Campaign Alpha | ")
+        for label in pause_state._save_slot_list.item_list
+    )
+
+
+def test_create_save_with_existing_name_requires_overwrite_confirmation(
+    monkeypatch, tmp_path
+):
+    save_path = tmp_path / "Campaign Alpha.sqlite"
+    GameState().save_game_state(str(save_path))
+    pause_state = _make_pause_state(monkeypatch, tmp_path)
+    pause_state._open_save_menu()
+    pause_state._save_name_entry.set_text("Campaign Alpha")
+
+    pause_state._create_save()
+
+    assert pause_state._pending_action == ("overwrite_save", str(save_path))
+    assert pause_state._confirm_dialog.window_title == "Overwrite Save"
+
+
+def test_delete_save_requires_confirmation_and_removes_file(monkeypatch, tmp_path):
+    save_path = tmp_path / "Campaign Alpha.sqlite"
+    GameState().save_game_state(str(save_path))
+    pause_state = _make_pause_state(monkeypatch, tmp_path)
+    pause_state.game.current_save_path = str(save_path)
+    pause_state._open_save_menu()
+    _select_first_save(pause_state)
+
+    pause_state._confirm_delete_selected_save()
+    pause_state._handle_confirmed_action()
+
+    assert save_path.exists() is False
+    assert pause_state.game.current_save_path is None
+    assert pause_state.game._window.feedback_messages[-1] == ("Save deleted.", 2.0)
+    assert pause_state._save_slot_list.item_list == [NO_SAVES_MESSAGE]
 
 
 def test_quit_to_menu_resets_immediately_when_progress_is_saved(monkeypatch, tmp_path):
@@ -161,7 +311,10 @@ def test_exit_to_desktop_always_opens_confirmation(monkeypatch, tmp_path):
     assert pause_state.game.quit_calls == 0
     assert pause_state._pending_action == "exit_to_desktop"
     assert pause_state._confirm_dialog.window_title == "Exit to Desktop"
-    assert pause_state._confirm_dialog.action_long_desc == "Exit to desktop and close the game?"
+    assert (
+        pause_state._confirm_dialog.action_long_desc
+        == "Exit to desktop and close the game?"
+    )
 
 
 def test_exit_to_desktop_warns_about_unsaved_progress(monkeypatch, tmp_path):
