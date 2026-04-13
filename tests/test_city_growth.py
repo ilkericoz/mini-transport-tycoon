@@ -2,7 +2,10 @@
 
 from unittest.mock import MagicMock, patch
 
+from src.core.entities import Rice
+from src.core.game_state import GameState
 from src.core.map import Map
+from src.core.map import CityData
 from src.core.tile import Tile
 
 
@@ -108,4 +111,67 @@ def test_city_expansion_is_blocked_by_player_stops():
     expanded = city.grow(traffic_level=1.0, game_map=game_map)
 
     assert expanded is False
+    assert len(city.get_tiles()) == 9
+
+
+def test_tick_applies_slow_idle_growth_to_city_data():
+    game_map = _make_map()
+    city = CityData(x=2, y=2, rows=3, cols=3, name="Town", population=100, demand=200)
+    game_map.cities.append(city)
+    state = GameState(game_map=game_map)
+
+    state.tick(GameState.PRODUCTION_INTERVAL)
+
+    assert city.population > 100
+    assert len(city.get_tiles()) == 9
+
+
+def test_tick_expands_city_data_with_delivery_traffic():
+    game_map = _make_map()
+    city = CityData(x=2, y=2, rows=3, cols=3, name="Town", population=100, demand=200)
+    game_map.cities.append(city)
+    state = GameState(game_map=game_map)
+    city.receive_cargo(Rice(10))
+
+    state.tick(GameState.PRODUCTION_INTERVAL)
+
+    assert len(city.get_tiles()) == 10
+    assert (3, 1) in city.get_tiles()
+    assert city.is_road(3, 1) is True
+
+
+def test_tick_city_growth_scales_with_delivery_traffic():
+    idle_map = _make_map()
+    idle_city = CityData(x=2, y=2, rows=3, cols=3, name="Idle", population=100, demand=200)
+    idle_map.cities.append(idle_city)
+    idle_state = GameState(game_map=idle_map)
+
+    traffic_map = _make_map()
+    traffic_city = CityData(x=2, y=2, rows=3, cols=3, name="Busy", population=100, demand=200)
+    traffic_map.cities.append(traffic_city)
+    traffic_state = GameState(game_map=traffic_map)
+
+    traffic_city.receive_cargo(Rice(10))
+    traffic_population_before_tick = traffic_city.population
+
+    idle_state.tick(GameState.PRODUCTION_INTERVAL)
+    traffic_state.tick(GameState.PRODUCTION_INTERVAL)
+
+    idle_growth = idle_city.population - 100
+    traffic_growth = traffic_city.population - traffic_population_before_tick
+
+    assert traffic_growth > idle_growth
+
+
+def test_tick_city_data_expansion_is_blocked_by_player_roads():
+    game_map = _make_map()
+    city = CityData(x=2, y=2, rows=3, cols=3, name="Town", population=100, demand=200)
+    game_map.cities.append(city)
+    for x, y in _perimeter_tiles(city):
+        game_map.get_tile(x, y).has_road = True
+
+    state = GameState(game_map=game_map)
+    city.receive_cargo(Rice(10))
+    state.tick(GameState.PRODUCTION_INTERVAL)
+
     assert len(city.get_tiles()) == 9

@@ -2,8 +2,12 @@ from src.core.MultiTile import MultiTile
 import pygame
 from src.core.Road import Road
 from src.core.entities import Entity, Rice, Passenger
+
+
 class City(MultiTile):
     MIN_SIZE = 3
+    TRAFFIC_NORMALIZATION = 10.0
+    EXPANSION_THRESHOLD = 1.0
 
     def __init__(self, x, y, frame_height, frame_width, name,
                  rows_occupied, columns_occupied, demand, population=0):
@@ -21,6 +25,8 @@ class City(MultiTile):
         self._road_positions = {(r.x, r.y) for r in self._internal_roads}
         self._waiting_passengers = 0.0
         self._expanded_tiles = set()
+        self._recent_traffic = 0.0
+        self._expansion_progress = 0.0
 
     def _generate_cross_roads(self):
         roads = []
@@ -45,6 +51,14 @@ class City(MultiTile):
     def waiting_passengers(self):
         return self._waiting_passengers
 
+    def contains_tile(self, x, y):
+        if (
+            self._x <= x < self._x + self._columns_occupied
+            and self._y <= y < self._y + self._rows_occupied
+        ):
+            return True
+        return (x, y) in self._expanded_tiles
+
     def get_tiles(self):
         tiles = set(super().get_tiles())
         tiles.update(self._expanded_tiles)
@@ -60,10 +74,40 @@ class City(MultiTile):
             return False
         return self.expand(game_map)
 
+    def record_delivery(self, amount):
+        if amount > 0:
+            self._recent_traffic += amount / self.TRAFFIC_NORMALIZATION
+
+    def consume_growth_traffic(self):
+        traffic = self._recent_traffic
+        self._recent_traffic = 0.0
+        return traffic
+
+    def apply_growth_cycle(self, game_map=None, *, idle_traffic=0.0):
+        traffic_level = self.consume_growth_traffic()
+        self.update(supply_factor=max(idle_traffic, traffic_level))
+        if game_map is None or traffic_level <= 0:
+            return False
+
+        self._expansion_progress += traffic_level
+        if self._expansion_progress < self.EXPANSION_THRESHOLD:
+            return False
+
+        expanded = self.expand(game_map)
+        if expanded:
+            self._expansion_progress = max(
+                0.0, self._expansion_progress - self.EXPANSION_THRESHOLD
+            )
+        return expanded
+
     def generate_passenger_demand(self, ratio=0.1):
         amount = max(0.0, self._population * ratio)
         self._waiting_passengers += amount
         return Passenger(amount)
+
+    def generate_passengers(self):
+        passengers = self.generate_passenger_demand()
+        return 0.0 if passengers is None else passengers.amount
 
     def take_waiting_passengers(self, amount):
         taken = min(max(amount, 0), self._waiting_passengers)
@@ -71,6 +115,28 @@ class City(MultiTile):
         if taken <= 0:
             return None
         return Passenger(taken)
+
+    def _is_blocked_by_other_location(self, game_map, x, y):
+        for city in getattr(game_map, "cities", []):
+            if city is self:
+                continue
+            if hasattr(city, "contains_tile") and city.contains_tile(x, y):
+                return True
+            if (
+                hasattr(city, "x")
+                and hasattr(city, "y")
+                and hasattr(city, "rows")
+                and hasattr(city, "cols")
+                and city.x <= x < city.x + city.cols
+                and city.y <= y < city.y + city.rows
+            ):
+                return True
+
+        for facility in getattr(game_map, "facilities", []):
+            if facility.x <= x < facility.x + facility.cols and facility.y <= y < facility.y + facility.rows:
+                return True
+
+        return False
 
     def expand(self, game_map):
         occupied_tiles = set(self.get_tiles())
@@ -91,6 +157,8 @@ class City(MultiTile):
 
         for x, y in sorted(candidates, key=_sort_key):
             if not game_map.in_bounds(x, y):
+                continue
+            if self._is_blocked_by_other_location(game_map, x, y):
                 continue
 
             tile = game_map.get_tile(x, y)
@@ -120,21 +188,19 @@ class City(MultiTile):
             road.draw(screen, tile_size)
 
         # buildings
-        for i in range(self._rows_occupied):
-            for j in range(self._columns_occupied):
-                wx = self._x + j
-                wy = self._y + i
+        sprite = self._sprite.get(0, 0)
+        scaled_sprite = pygame.transform.scale(sprite, (tile_size, tile_size))
+        for wx, wy in self.get_tiles():
+            if (wx, wy) in self._road_positions:
+                continue
 
-                if (wx, wy) in self._road_positions:
-                    continue
-
-                sprite = self._sprite.get(0, 0)
-                screen.blit(
-                    pygame.transform.scale(sprite, (tile_size, tile_size)),
-                    (wx * tile_size, wy * tile_size)
-                )
+            screen.blit(
+                scaled_sprite,
+                (wx * tile_size, wy * tile_size)
+            )
 
     def receive_cargo(self, entity: Entity):
+        self.record_delivery(getattr(entity, "amount", 0.0))
         if isinstance(entity, Rice):
             self._population += entity.amount * 0.2
         elif isinstance(entity, Passenger):
