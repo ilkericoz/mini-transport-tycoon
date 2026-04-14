@@ -4,8 +4,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.core.FacilityType import FacilityType
 from src.core.entities import Passenger, Rice
+from src.core.map import CityData, FacilityData
 from src.core.game_state import GameState
 
 
@@ -20,42 +20,22 @@ def _make_mock_surface():
     return surf
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
-def _make_city(_mock_load, **overrides):
-    from src.core.City import City
-
+def _make_city(**overrides):
     defaults = dict(
-        x=0,
-        y=0,
-        frame_height=32,
-        frame_width=32,
-        name="city",
-        rows_occupied=3,
-        columns_occupied=3,
-        demand=200,
-        population=80,
+        x=0, y=0, rows=3, cols=3,
+        name="city", demand=200, population=80,
     )
     defaults.update(overrides)
-    return City(**defaults)
+    return CityData(**defaults)
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
-def _make_facility(_mock_load, **overrides):
-    from src.core.Facility import Facility
-
+def _make_facility(**overrides):
     defaults = dict(
-        x=0,
-        y=0,
-        frame_height=32,
-        frame_width=32,
-        name="facility",
-        rows_occupied=2,
-        columns_occupied=2,
-        demand=50,
-        facility_type=FacilityType.FARM,
+        x=0, y=0, rows=2, cols=2,
+        name="farm", facility_type="farm", demand=50,
     )
     defaults.update(overrides)
-    return Facility(**defaults)
+    return FacilityData(**defaults)
 
 
 @patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
@@ -91,13 +71,13 @@ def _make_vehicle(_mock_load, **overrides):
 
 
 def test_facility_production_accumulates_every_tick():
-    facility = _make_facility(facility_type=FacilityType.FARM)
+    facility = _make_facility(facility_type="farm")
 
-    facility.update()
-    facility.update()
-    facility.update()
+    facility.produce()
+    facility.produce()
+    facility.produce()
 
-    assert facility._storage[Rice] == 3
+    assert facility.storage["rice"] == 3
 
 
 def test_city_generates_passenger_demand_from_population():
@@ -110,19 +90,19 @@ def test_city_generates_passenger_demand_from_population():
     assert city.waiting_passengers == pytest.approx(8.0)
 
 
-def test_stop_loads_goods_up_to_vehicle_capacity():
-    facility = _make_facility(facility_type=FacilityType.FARM)
-    facility._storage[Rice] = 25
+def test_stop_loads_passengers_up_to_vehicle_capacity():
+    city = _make_city(population=200)
+    city._waiting_passengers = 25
     stop = _make_stop()
-    stop.set_neighbour_object(facility)
-    vehicle = _make_vehicle(capacity=10, cargo_type=Rice)
+    stop.set_neighbour_object(city)
+    vehicle = _make_vehicle(capacity=10, cargo_type=Passenger)
 
     loaded = stop.load_vehicle(vehicle)
 
     assert loaded is not None
     assert loaded.amount == 10
     assert vehicle._cargo.amount == 10
-    assert facility._storage[Rice] == 15
+    assert city._waiting_passengers == 15
 
 
 def test_delivery_income_calculation_uses_cargo_amount_and_type():
@@ -145,4 +125,4 @@ def test_delivery_revenue_is_added_to_player_capital():
     assert income == 20
     assert state.player_capital == 1020
     assert vehicle._cargo is None
-    assert city._population == pytest.approx(101.0)
+    assert city.population == pytest.approx(101.0)

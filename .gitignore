@@ -26,3 +26,6 @@ Thumbs.db
 test_out.txt
 diff_out.txt
 *.db
+
+# Archived old design docs (kept locally, not committed)
+_archive/

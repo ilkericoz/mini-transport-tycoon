@@ -4,8 +4,7 @@ from unittest.mock import MagicMock, patch
 
 from src.core.entities import Rice
 from src.core.game_state import GameState
-from src.core.map import Map
-from src.core.map import CityData
+from src.core.map import Map, CityData
 from src.core.tile import Tile
 
 
@@ -29,31 +28,13 @@ def _make_map(width=7, height=7):
     return game_map
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
-def _make_city(_mock_load, **overrides):
-    from src.core.City import City
-
+def _make_city(**overrides):
     defaults = dict(
-        x=2,
-        y=2,
-        frame_height=32,
-        frame_width=32,
-        name="city",
-        rows_occupied=3,
-        columns_occupied=3,
-        demand=200,
-        population=100,
+        x=2, y=2, rows=3, cols=3,
+        name="city", demand=200, population=100,
     )
     defaults.update(overrides)
-    return City(**defaults)
-
-
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
-def _fill_perimeter_with_stops(_mock_load, game_map, city):
-    from src.core.Stop import Stop
-
-    for x, y in _perimeter_tiles(city):
-        game_map.get_tile(x, y).set_content(Stop(x, y, 32, 32))
+    return CityData(**defaults)
 
 
 def _perimeter_tiles(city):
@@ -67,6 +48,14 @@ def _perimeter_tiles(city):
     return sorted(perimeter)
 
 
+@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+def _fill_perimeter_with_stops(_mock_load, game_map, city):
+    from src.core.Stop import Stop
+
+    for x, y in _perimeter_tiles(city):
+        game_map.get_tile(x, y).set_content(Stop(x, y, 32, 32))
+
+
 def test_city_growth_increases_with_traffic_and_stalls_without_it():
     city_with_traffic = _make_city(population=100)
     city_without_traffic = _make_city(population=100)
@@ -74,16 +63,15 @@ def test_city_growth_increases_with_traffic_and_stalls_without_it():
     city_with_traffic.grow(traffic_level=1.0)
     city_without_traffic.grow(traffic_level=0.0)
 
-    assert city_with_traffic._population == 101.0
-    assert city_without_traffic._population == 100.0
+    assert city_with_traffic.population == 101.0
+    assert city_without_traffic.population == 100.0
 
 
 def test_city_expands_into_adjacent_tile_when_traffic_exists():
     game_map = _make_map()
     city = _make_city()
 
-    with patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface()):
-        expanded = city.grow(traffic_level=1.0, game_map=game_map)
+    expanded = city.grow(traffic_level=1.0, game_map=game_map)
 
     assert expanded is True
     assert len(city.get_tiles()) == 10
