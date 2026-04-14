@@ -1,13 +1,11 @@
-from src.core.Material import Material
 import abc
 from src.core.entities import Rice, IronOre, Steel
+
+
 class ProduceRule(abc.ABC):
     @abc.abstractmethod
-    def produce(self, material=None) -> Material:
-        """
-        Produce a material.
-        If material is None, produce a default material.
-        """
+    def produce(self, storage: dict) -> None:
+        """Run one production tick, mutating the facility's storage dict."""
         pass
 
 class MineRule(ProduceRule):
