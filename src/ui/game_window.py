@@ -99,21 +99,7 @@ class GameWindow:
             self._running = False
 
         elif event.type == pygame.VIDEORESIZE:
-            self._screen = pygame.display.set_mode(
-                (event.w, event.h), pygame.RESIZABLE
-            )
-            self._camera.update_screen_size(event.w, event.h)
-            self._ui_manager.set_window_resolution((event.w,event.h))
-            self._ui_manager.clear_and_reset()
-
-            for btn in self._toolbar_buttons.values():
-                btn.kill()
-            self._toolbar_buttons.clear()
-            self._create_toolbar()
-            for btn in self._speed_buttons.values():
-                btn.kill()
-            self._speed_buttons.clear()
-            self._create_speed_controls()
+            self._apply_resize(event.w, event.h)
 
         elif event.type == pygame.MOUSEMOTION:
             mx, my = event.pos
@@ -154,8 +140,37 @@ class GameWindow:
         if keys[pygame.K_DOWN] or keys[pygame.K_s]:
             self._camera.move(0, speed)
 
+    def _apply_resize(self, width: int, height: int) -> None:
+        """Handle window resize — update screen surface, camera, and UI."""
+        self._screen = pygame.display.set_mode(
+            (width, height), pygame.RESIZABLE
+        )
+        self._camera.update_screen_size(width, height)
+        self._ui_manager.set_window_resolution((width, height))
+        self._ui_manager.clear_and_reset()
+
+        for btn in self._toolbar_buttons.values():
+            btn.kill()
+        self._toolbar_buttons.clear()
+        self._create_toolbar()
+        for btn in self._speed_buttons.values():
+            btn.kill()
+        self._speed_buttons.clear()
+        self._create_speed_controls()
+
+    def _sync_screen_size(self) -> None:
+        """Ensure camera matches the actual display surface size.
+
+        Catches resize changes that bypass VIDEORESIZE (e.g. maximize on
+        some platforms, DPI scaling mismatches on WSL/Windows).
+        """
+        actual = self._screen.get_size()
+        if actual != (self._camera._screen_width, self._camera._screen_height):
+            self._apply_resize(*actual)
+
     def render(self) -> None:
         """Draw everything to the screen."""
+        self._sync_screen_size()
         self._screen.fill(self.BG_COLOR)
 
         # Map tiles
