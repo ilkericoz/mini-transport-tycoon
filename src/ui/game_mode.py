@@ -7,3 +7,4 @@ class GameMode(Enum):
     DEMOLISH = auto()
     SELECT = auto()
     STOP_PLACE = auto()
+    ROUTE_BUILD = auto()

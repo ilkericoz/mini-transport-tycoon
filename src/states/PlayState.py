@@ -19,18 +19,34 @@ class PlayState(State):
 
         self._ui_font = pygame.font.SysFont("consolas", 14)
 
+        # Route building state
+        self._route_selected_stops: list = []  # Stop objects selected for new route
+
     def handle_event(self, event) -> None:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            if self._route_selected_stops:
+                self._route_selected_stops.clear()
+                self.game._window.show_feedback_label("Route cancelled")
+                return
             from src.states.PauseState import PauseState
             self.game._game_state.pause()
             self.game.change_state(PauseState(self.game, self))
             return
 
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+            if self.game._window.mode == GameMode.ROUTE_BUILD and self._route_selected_stops:
+                self._route_build_confirm()
+                return
+
         self.game._window.handle_event(event)
+
+        # Clear route selection when switching away from ROUTE_BUILD
+        if self.game._window.mode != GameMode.ROUTE_BUILD and self._route_selected_stops:
+            self._route_selected_stops.clear()
 
         mode = self.game._window.mode
         if event.type == pygame.MOUSEMOTION:
-            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE):
+            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE,GameMode.ROUTE_BUILD):
                 self._hover_tile = self.game._window.screen_to_tile(event.pos)
                 if self._is_dragging and self._drag_start:
                     self._update_drag_path()
@@ -68,10 +84,18 @@ class PlayState(State):
                 # else:
                 #     self.game._window.show_feedback_label("Road demolished", 1.0)
                 # return
-            if mode == GameMode.STOP_PLACE:
+            if mode == GameMode.STOP_PLACE and tile_pos:
                 tx, ty = tile_pos
                 result = self.game._game_state.place_stop(tx,ty)
                 self.game._window.show_feedback_label(result.value.replace("_", " ").capitalize())
+
+            if mode == GameMode.ROUTE_BUILD and tile_pos:
+                if event.button == 1:
+                    self._route_build_click(tile_pos)
+                    return
+                elif event.button == 3:
+                    self._route_build_confirm()
+                    return
 
             if event.button == 1 and self._hover_tile:
                 if mode == GameMode.ROAD_BUILD:
@@ -100,6 +124,14 @@ class PlayState(State):
     def render(self, screen) -> None:
         self.game._window.render()
         mode = self.game._window.mode
+
+        # Draw existing route paths on the map
+        self._render_route_paths(screen)
+
+        # Draw route-building selection
+        if mode == GameMode.ROUTE_BUILD and self._route_selected_stops:
+            self._render_route_build_selection(screen)
+
         if mode == GameMode.ROAD_BUILD:
             ts = MapRenderer.TILE_SIZE
             cam_x, cam_y = self.game._window._camera.get_offset()
@@ -282,6 +314,88 @@ class PlayState(State):
 
         self._build_preview_cache[is_valid] = preview
         return preview
+
+    # ── Route building ──────────────────────────────────────────
+
+    def _route_build_click(self, tile_pos: tuple[int, int]) -> None:
+        """Add or remove a stop at tile_pos from the route being built."""
+        from src.core.Stop import Stop
+
+        tx, ty = tile_pos
+        tile = self.game._map.get_tile(tx, ty)
+        if tile is None:
+            return
+
+        occ = tile.occupant
+        if not isinstance(occ, Stop):
+            self.game._window.show_feedback_label("Click on a stop")
+            return
+
+        # Toggle: if already selected, remove it
+        if occ in self._route_selected_stops:
+            self._route_selected_stops.remove(occ)
+            self.game._window.show_feedback_label("Stop removed from route")
+        else:
+            self._route_selected_stops.append(occ)
+            count = len(self._route_selected_stops)
+            self.game._window.show_feedback_label(
+                f"Stop {count} selected — right-click or Enter to confirm"
+            )
+
+    def _route_build_confirm(self) -> None:
+        """Create a route from the selected stops."""
+        if len(self._route_selected_stops) < 2:
+            self.game._window.show_feedback_label("Need at least 2 stops")
+            return
+
+        route, msg = self.game._game_state.create_route(self._route_selected_stops)
+        if route is None:
+            self.game._window.show_feedback_label(msg)
+        else:
+            self.game._window.show_feedback_label(f"Route #{route.id} created!")
+        self._route_selected_stops.clear()
+
+    def _render_route_paths(self, screen: pygame.Surface) -> None:
+        """Draw lines along existing route paths on the map."""
+        ts = MapRenderer.TILE_SIZE
+        cam_x, cam_y = self.game._window._camera.get_offset()
+
+        for route in self.game._game_state.routes:
+            path = route.full_path
+            if len(path) < 2:
+                continue
+            points = [
+                (int((x + 0.5) * ts - cam_x), int((y + 0.5) * ts - cam_y))
+                for x, y in path
+            ]
+            pygame.draw.lines(screen, (255, 200, 50, 200), False, points, 2)
+
+    def _render_route_build_selection(self, screen: pygame.Surface) -> None:
+        """Highlight stops selected for the route being built."""
+        ts = MapRenderer.TILE_SIZE
+        cam_x, cam_y = self.game._window._camera.get_offset()
+
+        for i, stop in enumerate(self._route_selected_stops):
+            sx = int(stop.x * ts - cam_x)
+            sy = int(stop.y * ts - cam_y)
+
+            # Green highlight
+            highlight = pygame.Surface((ts, ts), pygame.SRCALPHA)
+            highlight.fill((50, 255, 100, 80))
+            pygame.draw.rect(highlight, (100, 255, 150, 200), highlight.get_rect(), 2)
+            screen.blit(highlight, (sx, sy))
+
+            # Number label
+            label = self._ui_font.render(str(i + 1), True, (255, 255, 255))
+            screen.blit(label, (sx + 2, sy + 2))
+
+        # Draw lines between selected stops
+        if len(self._route_selected_stops) >= 2:
+            points = [
+                (int((s.x + 0.5) * ts - cam_x), int((s.y + 0.5) * ts - cam_y))
+                for s in self._route_selected_stops
+            ]
+            pygame.draw.lines(screen, (100, 255, 150), False, points, 2)
 
     def _demolish_mode(self,tile_pos):
         tx, ty = tile_pos
