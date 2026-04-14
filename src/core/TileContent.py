@@ -8,10 +8,6 @@ class TileContent(BaseTileContent):
         self._sprite_x = sprite_x
         self._sprite_y = sprite_y
     
-    def draw(self,screen,tile_size):
-        screen.blit(self._sprite.get(self._sprite_x,self._sprite_y), (self._x * tile_size, self._y * tile_size))
-
-
     def is_ready_to_build_on(self):
         return False
     

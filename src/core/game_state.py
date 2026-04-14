@@ -257,18 +257,10 @@ class GameState:
 
     def _tick_city_growth(self) -> None:
         for city in self._map.cities:
-            if hasattr(city, "apply_growth_cycle"):
-                city.apply_growth_cycle(
-                    game_map=self._map,
-                    idle_traffic=self.CITY_IDLE_GROWTH_FACTOR,
-                )
-            elif hasattr(city, "grow"):
-                city.grow(
-                    traffic_level=self.CITY_IDLE_GROWTH_FACTOR,
-                    game_map=self._map,
-                )
-            elif hasattr(city, "update"):
-                city.update(supply_factor=self.CITY_IDLE_GROWTH_FACTOR)
+            city.apply_growth_cycle(
+                game_map=self._map,
+                idle_traffic=self.CITY_IDLE_GROWTH_FACTOR,
+            )
 
     def _get_nearby_stops_for_location(self, location) -> list[Stop]:
         location_tiles = tuple(self._iter_location_tiles(location))

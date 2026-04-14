@@ -124,22 +124,13 @@ class CityData:
         return self.expand(game_map)
 
     def _is_blocked_by_other_location(self, game_map: Map, x: int, y: int) -> bool:
-        for city in getattr(game_map, "cities", []):
+        for city in game_map.cities:
             if city is self:
                 continue
-            if hasattr(city, "contains_tile") and city.contains_tile(x, y):
-                return True
-            if (
-                hasattr(city, "x")
-                and hasattr(city, "y")
-                and hasattr(city, "rows")
-                and hasattr(city, "cols")
-                and city.x <= x < city.x + city.cols
-                and city.y <= y < city.y + city.rows
-            ):
+            if city.contains_tile(x, y):
                 return True
 
-        for facility in getattr(game_map, "facilities", []):
+        for facility in game_map.facilities:
             if facility.x <= x < facility.x + facility.cols and facility.y <= y < facility.y + facility.rows:
                 return True
 

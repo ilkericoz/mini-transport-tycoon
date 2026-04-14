@@ -4,9 +4,8 @@ from src.ui.Sprite import Sprite
 
 class Vehicle():
     def __init__(self, speed: float, maintenance_cost: int, capacity: float, direction: int, gasoline_liters: float, gasoline_capacity: float, price: int, age: int, name: str,sprite_size: tuple[int,int], current_position: tuple[int,int],maintenance_level,
-                 cargo_type#: Entity 
-                #  ,load: Entity = None 
-                 ,load = None
+                 cargo_type,
+                 load=None
                  ,route : Route = None
                  ,maintenance_interval: int = 0, state: vs = vs.IN_GARAGE ):
         self._cargo = load
@@ -29,7 +28,6 @@ class Vehicle():
         self._just_arrived = False
         self._delivery_distance = 0.0
 
-    #when game_speed added:
     def travel(self,game_speed=1) -> bool:
         self._just_arrived = False
         if self._state == vs.BROKEN:
@@ -39,7 +37,6 @@ class Vehicle():
         next_stop = self._route.get_next_stop()
         if next_stop is None:
             return False
-        # current_stop = self._route.get_current_stop()
         destination_x = next_stop.x
         destination_y = next_stop.y
         current_x, current_y = self._current_position
@@ -64,15 +61,7 @@ class Vehicle():
         self._age +=1
         if self._cargo is not None:
             self._delivery_distance += distance
-        # self._maintenance_interval +=1
-        # self._check_age()
-        # self._check_maintenance()
         return True
-
-    def draw(self, screen, tile_size):
-        x, y = self._current_position
-        screen.blit(self._sprite.get(0, 0),(x * tile_size, y * tile_size))
-
 
     def load(self, new_load) -> None:
         if self._cargo is not None:
@@ -88,12 +77,9 @@ class Vehicle():
         return load
     
     def can_travel(self,needed) -> bool:
-        if self._state not in (vs.IN_GARAGE,vs.NORMAL):
+        if self._state == vs.BROKEN:
             return False
-        if not self._check_gasoline(needed):
-            return False
-        
-        return True
+        return self._check_gasoline(needed)
 
     def _check_gasoline(self,needed) -> bool:
         return self._gasoline_liters>=needed
