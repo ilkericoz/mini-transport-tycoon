@@ -116,18 +116,6 @@ class GameWindow:
 
     def handle_input(self) -> None:
         """Process all pending events and continuous key presses."""
-    #     for event in pygame.event.get():
-    #         if event.type == pygame.QUIT:
-    #             self._running = False
-    #         elif event.type == pygame.KEYDOWN:
-    #             if event.key == pygame.K_ESCAPE:
-    #                 self._running = False
-    #         elif event.type == pygame.MOUSEMOTION:
-    #             mx, my = event.pos
-    #             self._hover_tile = self._renderer.screen_to_tile(
-    #                 mx, my, self._camera
-    #             )
-
         # Continuous key-held movement
         keys = pygame.key.get_pressed()
         speed = self._camera.speed
@@ -186,9 +174,6 @@ class GameWindow:
         self._draw_bottom_panel_bg()
         self._ui_manager.draw_ui(self._screen)
 
-        # pygame.display.flip()
-        # self._clock.tick(self.FPS)
-    
     def screen_to_tile(self, pos) -> tuple[int, int] | None:
         mx, my = pos
         if self._minimap.contains_point(mx, my, self._screen.get_size()):

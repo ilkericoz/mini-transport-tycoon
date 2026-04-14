@@ -391,7 +391,6 @@ class GameState:
         if not can:
             return ms
         tile = self._map.get_tile(x,y)
-        # stop = tile.occupant
         tile.set_content(None)
         return ms
 
@@ -627,13 +626,7 @@ class GameState:
                 if r_stop == stop:
                     return True
         return False
-        # for neighbor in self._map.get_neighbors(x,y):
-        #     if neighbor.occupant and self._is_valid_stop_target(neighbor.occupant):
-        #         return True, ActionStopResult.SUCCESS
-        # return False, ActionStopResult.NOT_NEAR_CITY_OR_FACILITY
-    
-    # def _is_valid_stop_target(self, object) -> bool:
-        # return isinstance(object, (CityData, FacilityData, MultiTile))
+
     def _is_valid_stop_target(self, x: int, y: int) -> bool:
         return self._find_stop_target(x, y) is not None
 
