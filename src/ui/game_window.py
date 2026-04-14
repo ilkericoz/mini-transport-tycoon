@@ -290,7 +290,7 @@ class GameWindow:
         button_w = 100
         button_h = 40
         padding = 5
-        modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT, GameMode.STOP_PLACE]
+        modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT, GameMode.STOP_PLACE, GameMode.ROUTE_BUILD]
         screen_w, screen_h = self._screen.get_size()
         # num_buttons = len(modes)
         # total_width = num_buttons * button_w + (num_buttons - 1) * padding  # total width of toolbar
