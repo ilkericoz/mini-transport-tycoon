@@ -245,17 +245,10 @@ class MapRenderer:
         return tile is not None and tile.has_road
 
     def _iter_location_tiles(self, location) -> list[tuple[int, int]]:
-        if hasattr(location, "get_tiles"):
-            return list(location.get_tiles())
-
-        return [
-            (location.x + col, location.y + row)
-            for row in range(location.rows)
-            for col in range(location.cols)
-        ]
+        return list(location.get_tiles())
 
     def _city_has_road(self, city, x: int, y: int) -> bool:
-        return hasattr(city, "is_road") and city.is_road(x, y)
+        return city.is_road(x, y)
 
     def _city_or_map_has_road(self, city, x: int, y: int) -> bool:
         return self._has_road(x, y) or self._city_has_road(city, x, y)
