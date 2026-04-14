@@ -175,6 +175,8 @@ class GameState:
             return
 
         for vehicle in self._owned_vehicles:
+            if vehicle._state != VehicleState.NORMAL:
+                continue
             vehicle.travel(game_speed)
             if getattr(vehicle, '_just_arrived', False):
                 self._handle_stop_arrival(vehicle)
@@ -483,19 +485,61 @@ class GameState:
         return route, "Route created"
 
     def assign_vehicle_to_route(self, vehicle, route: Route) -> tuple[bool, str]:
-        """Assign an owned vehicle to a managed route."""
+        """Assign an owned vehicle to a managed route.
+
+        The vehicle is placed at the first stop and begins traveling.
+        """
         if vehicle not in self._owned_vehicles:
             return False, "Vehicle not owned"
         if route not in self._routes:
             return False, "Route not found"
+        if not route.stops:
+            return False, "Route has no stops"
         vehicle._route = route
+        vehicle._state = VehicleState.NORMAL
+        first_stop = route.stops[0]
+        vehicle._current_position = (first_stop.x, first_stop.y)
+        route.current_index = 0
         return True, "Vehicle assigned"
+
+    def unassign_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Remove a vehicle from its route and idle it."""
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if vehicle._route is None:
+            return False, "Vehicle has no route"
+        vehicle._route = None
+        vehicle._state = VehicleState.IN_GARAGE
+        vehicle._cargo = None
+        return True, "Vehicle unassigned"
+
+    def stop_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Pause a vehicle in transit (keeps route assignment)."""
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if vehicle._state != VehicleState.NORMAL:
+            return False, "Vehicle is not traveling"
+        vehicle._state = VehicleState.IN_GARAGE
+        return True, "Vehicle stopped"
+
+    def resume_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Resume a stopped vehicle on its assigned route."""
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if vehicle._route is None:
+            return False, "Vehicle has no route"
+        if vehicle._state != VehicleState.IN_GARAGE:
+            return False, "Vehicle is not idle"
+        vehicle._state = VehicleState.NORMAL
+        return True, "Vehicle resumed"
 
     def delete_route(self, route: Route) -> None:
         """Remove a route and idle all vehicles assigned to it."""
         for vehicle in self._owned_vehicles:
             if getattr(vehicle, '_route', None) is route:
                 vehicle._route = None
+                vehicle._state = VehicleState.IN_GARAGE
+                vehicle._cargo = None
         for stop in route.stops:
             stop.remove_route(route)
         if route in self._routes:
