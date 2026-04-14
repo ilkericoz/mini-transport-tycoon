@@ -175,6 +175,9 @@ class GameWindow:
 
         # Map tiles
         self._renderer.render(self._screen, self._camera, self._mode)
+        self._renderer.render_vehicles(
+            self._screen, self._camera, self._game_state.owned_vehicles,
+        )
         self._minimap.render(self._screen)
 
         # HUD overlay

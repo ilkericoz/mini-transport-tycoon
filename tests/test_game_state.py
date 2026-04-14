@@ -31,6 +31,8 @@ class RecordingVehicle:
     def __init__(self) -> None:
         self.travel_calls: list[float] = []
         self._state = VehicleState.NORMAL
+        self._route = None
+        self._current_position = (0, 0)
 
     def travel(self, game_speed: float = 1) -> bool:
         self.travel_calls.append(game_speed)
