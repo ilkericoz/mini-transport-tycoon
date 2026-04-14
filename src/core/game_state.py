@@ -298,20 +298,7 @@ class GameState:
         return False
 
     def _iter_location_tiles(self, location):
-        if hasattr(location, "get_tiles"):
-            yield from location.get_tiles()
-            return
-
-        x = getattr(location, "x", None)
-        y = getattr(location, "y", None)
-        rows = getattr(location, "rows", None)
-        cols = getattr(location, "cols", None)
-        if None in (x, y, rows, cols):
-            return
-
-        for row in range(rows):
-            for col in range(cols):
-                yield (x + col, y + row)
+        yield from location.get_tiles()
 
     def spend(self, amount: int) -> bool:
         """Try to deduct money from the player's capital."""
@@ -677,9 +664,7 @@ class GameState:
         return None
 
     def _location_contains_tile(self, location, x: int, y: int) -> bool:
-        if hasattr(location, "contains_tile"):
-            return location.contains_tile(x, y)
-        return any((tx, ty) == (x, y) for tx, ty in self._iter_location_tiles(location))
+        return location.contains_tile(x, y)
 
     @classmethod
     def _serialize_json_value(cls, value: Any) -> Any:
