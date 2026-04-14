@@ -1,6 +1,8 @@
 import pygame
+import pygame_gui
 from src.core.game_state import PlaceRoadResult
 from src.ui.map_renderer import MapRenderer
+from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
 from src.states.State import State
 from src.ui.game_mode import GameMode
 
@@ -22,6 +24,26 @@ class PlayState(State):
         # Route building state
         self._route_selected_stops: list = []  # Stop objects selected for new route
 
+        # Vehicle panels
+        screen_w, screen_h = self.game._window._screen.get_size()
+        ui_mgr = self.game._window._ui_manager
+        self._vehicle_shop = VehicleShopPanel(ui_mgr, (screen_w, screen_h))
+        self._fleet_panel = FleetPanel(ui_mgr, (screen_w, screen_h))
+        self._fleet_dirty = True
+
+        # Panel toggle buttons in the top-right
+        btn_w, btn_h = 80, 30
+        self._shop_btn = pygame_gui.elements.UIButton(
+            relative_rect=pygame.Rect(screen_w - btn_w * 2 - 16, 8, btn_w, btn_h),
+            text="Shop",
+            manager=ui_mgr,
+        )
+        self._fleet_btn = pygame_gui.elements.UIButton(
+            relative_rect=pygame.Rect(screen_w - btn_w - 8, 8, btn_w, btn_h),
+            text="Fleet",
+            manager=ui_mgr,
+        )
+
     def handle_event(self, event) -> None:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
             if self._route_selected_stops:
@@ -39,6 +61,17 @@ class PlayState(State):
                 return
 
         self.game._window.handle_event(event)
+
+        # Handle panel toggle buttons and panel actions
+        if event.type == pygame_gui.UI_BUTTON_PRESSED:
+            if event.ui_element == self._shop_btn:
+                self._vehicle_shop.toggle()
+                return
+            if event.ui_element == self._fleet_btn:
+                self._fleet_panel.toggle()
+                self._fleet_dirty = True
+                return
+            self._handle_panel_buttons(event.ui_element)
 
         # Clear route selection when switching away from ROUTE_BUILD
         if self.game._window.mode != GameMode.ROUTE_BUILD and self._route_selected_stops:
@@ -116,6 +149,11 @@ class PlayState(State):
         self.game._window.handle_input()
         self.game._game_state.tick(dt)
         self.game._window.update(dt)
+
+        # Rebuild fleet panel when visible and dirty
+        if self._fleet_panel.visible and self._fleet_dirty:
+            self._fleet_panel.rebuild(self.game._game_state.owned_vehicles)
+            self._fleet_dirty = False
 
         if self.game._game_state.is_over:
             from src.states.GameOverState import GameOverState
@@ -354,6 +392,45 @@ class PlayState(State):
         else:
             self.game._window.show_feedback_label(f"Route #{route.id} created!")
         self._route_selected_stops.clear()
+
+    def _handle_panel_buttons(self, ui_element) -> None:
+        """Handle button presses from vehicle shop and fleet panels."""
+        # Vehicle shop: buy a vehicle
+        result = self._vehicle_shop.handle_button(ui_element)
+        if result is not None:
+            vtype, category = result
+            self._buy_vehicle(vtype, category)
+            return
+
+        # Fleet panel: stop/resume/sell
+        result = self._fleet_panel.handle_button(ui_element)
+        if result is not None:
+            action, vehicle = result
+            if action == "stop":
+                ok, msg = self.game._game_state.stop_vehicle(vehicle)
+            elif action == "resume":
+                ok, msg = self.game._game_state.resume_vehicle(vehicle)
+            elif action == "sell":
+                ok, msg = self.game._game_state.sell_vehicle(vehicle)
+            else:
+                return
+            self.game._window.show_feedback_label(msg)
+            self._fleet_dirty = True
+
+    def _buy_vehicle(self, vtype, category: str) -> None:
+        """Purchase a vehicle of the given type."""
+        from src.core.Bus import Bus
+        from src.core.HeavyGoods import HeavyGoods
+
+        if category == "Bus":
+            vehicle = Bus(direction=0, current_position=(0, 0), vehicle_type=vtype)
+        else:
+            vehicle = HeavyGoods(direction=0, current_position=(0, 0), vehicle_type=vtype)
+
+        ok, msg = self.game._game_state.purchase_vehicle(vehicle)
+        self.game._window.show_feedback_label(msg)
+        if ok:
+            self._fleet_dirty = True
 
     def _render_route_paths(self, screen: pygame.Surface) -> None:
         """Draw lines along existing route paths on the map."""
