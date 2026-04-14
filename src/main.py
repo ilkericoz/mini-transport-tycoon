@@ -42,7 +42,7 @@ class Game:
                 self._state.handle_event(event)
 
             self._state.update(dt)
-            self._state.render(self._window._screen)
+            self._state.render(pygame.display.get_surface())
 
             pygame.display.update()
 
