@@ -1,6 +1,6 @@
 import pygame
 import pygame_gui
-from src.core.game_state import PlaceRoadResult
+from src.core.place_road_result import PlaceRoadResult
 from src.ui.map_renderer import MapRenderer
 from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
 from src.states.State import State
@@ -110,13 +110,6 @@ class PlayState(State):
 
             if mode == GameMode.DEMOLISH and tile_pos and event.button == 1:
                 self._demolish_mode(tile_pos)
-                # tx, ty = tile_pos
-                # result = self.game._game_state.demolish_road(tx, ty)
-                # if result != "success":
-                #     self.game._window.show_feedback_label(result)
-                # else:
-                #     self.game._window.show_feedback_label("Road demolished", 1.0)
-                # return
             if mode == GameMode.STOP_PLACE and tile_pos:
                 tx, ty = tile_pos
                 result = self.game._game_state.place_stop(tx,ty)
@@ -216,16 +209,6 @@ class PlayState(State):
             sy = int(tile_y * ts - cam_y)
 
             self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
-            # can_place, _ = self.game._game_state._can_place_stop(tile_x, tile_y)
-
-            # if can_place:
-            #     color = (0, 255, 0, 100)
-            # else:
-            #     color = (255, 80, 80, 120)
-
-            # surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
-            # surf.fill(color)
-            # screen.blit(surf, (sx, sy))
 
         #show cost of building/terraforming
         if self._hover_tile:

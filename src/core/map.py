@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Iterator
 
-from src.core.tile import Tile
+from src.core.tile import Plain, Tile
 
 
 @dataclass
@@ -164,7 +164,7 @@ class CityData:
                 continue
 
             occupant = tile.occupant
-            if occupant is not None and getattr(occupant, "name", "") != "plain":
+            if occupant is not None and not isinstance(occupant, Plain):
                 continue
 
             self._expanded_tiles.add((x, y))

@@ -1,17 +1,16 @@
-from src.core.HeavyGoodsType import HeavyGoodsType as goodstype
+from src.core.HeavyGoodsType import HeavyGoodsType
 from src.core.Vehicle import Vehicle
+
+
 class HeavyGoods(Vehicle):
-    def __init__(self,direction,current_position,vehicle_type:goodstype,cargo_type=object):
-        sprite_size = (vehicle_type.width,vehicle_type.height)
-        super().__init__(speed=vehicle_type.speed, 
-                         maintenance_cost=vehicle_type.maintenance_cost, 
-                         capacity=vehicle_type.capacity,
-                        direction=direction, 
-                        gasoline_capacity=vehicle_type.gas_capacity,
-                        gasoline_liters=vehicle_type.gas_capacity, 
-                        price=vehicle_type.price, age=0,
-                        name=vehicle_type.filename,
-                        sprite_size=sprite_size,
-                        current_position=current_position,
-                        maintenance_level=0,
-                        cargo_type=cargo_type)
+    def __init__(self, direction, current_position, vehicle_type: HeavyGoodsType, cargo_type=object):
+        vt = vehicle_type
+        super().__init__(
+            speed=vt.speed, maintenance_cost=vt.maintenance_cost,
+            capacity=vt.capacity, direction=direction,
+            gasoline_capacity=vt.gas_capacity, gasoline_liters=vt.gas_capacity,
+            price=vt.price, age=0, name=vt.filename,
+            sprite_size=(vt.width, vt.height),
+            current_position=current_position,
+            maintenance_level=0, cargo_type=cargo_type,
+        )
