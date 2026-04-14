@@ -3,6 +3,7 @@
 import pytest
 
 from src.core.SpeedType import SpeedType
+from src.core.VehicleState import VehicleState
 from src.core.game_state import GameState, PlaceRoadResult
 from src.core.map import Map
 from src.core.tile import Plain, Tile, TileContent
@@ -29,6 +30,7 @@ def _make_flat_map(width: int = 8, height: int = 8, tile_height: float = 2.0) ->
 class RecordingVehicle:
     def __init__(self) -> None:
         self.travel_calls: list[float] = []
+        self._state = VehicleState.NORMAL
 
     def travel(self, game_speed: float = 1) -> bool:
         self.travel_calls.append(game_speed)
