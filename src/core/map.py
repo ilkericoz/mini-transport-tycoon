@@ -211,6 +211,16 @@ class FacilityData:
         "steel_mill": {"iron_ore": 2.0},
     }
 
+    def get_tiles(self) -> list[tuple[int, int]]:
+        return [
+            (self.x + col, self.y + row)
+            for row in range(self.rows)
+            for col in range(self.cols)
+        ]
+
+    def contains_tile(self, x: int, y: int) -> bool:
+        return self.x <= x < self.x + self.cols and self.y <= y < self.y + self.rows
+
     def produce(self) -> None:
         """Run one production tick: consume inputs (if any) and output goods."""
         ft = self.facility_type
