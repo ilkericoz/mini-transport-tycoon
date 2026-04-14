@@ -1,6 +1,6 @@
 import pygame
 import pygame_gui
-from src.core.game_state import PlaceRoadResult
+from src.core.place_road_result import PlaceRoadResult
 from src.ui.map_renderer import MapRenderer
 from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
 from src.states.State import State

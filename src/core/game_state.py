@@ -6,31 +6,15 @@ from enum import Enum
 from typing import Any
 
 from src.core.SpeedType import SpeedType
+from src.core.action_stop_result import ActionStopResult
 from src.core.map import Map, CityData, FacilityData
+from src.core.place_road_result import PlaceRoadResult
 from src.core.Route import Route, validate_route
 from src.core.Stop import Stop
 from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
 from src.core.VehicleState import VehicleState
 from src.core.entities import IronOre, Passenger, Rice, Steel
-
-
-
-class PlaceRoadResult(Enum):
-    SUCCESS = "success"
-    TILE_OCCUPIED = "tile_occupied"
-    TERRAIN_TOO_STEEP = "terrain_too_steep"
-    INSUFFICIENT_FUNDS = "insufficient_funds"
-
-class ActionStopResult(Enum):
-    SUCCESS = "success"
-    TILE_OCCUPIED = "tile_occupied"
-    INSUFFICIENT_FUNDS = "insufficient_funds"
-    NOT_NEAR_CITY_OR_FACILITY = "not_near_city_or_facility" #place stop
-    NO_ROAD = "not_on_road" #place stop
-    NO_STOP = "not_a_stop" #demolish stop
-    CANT_REMOVE_IN_ROUTE = "cant_remove_stop_in_route"  #demolish stop
-    NO_TILE = "not_on_tile"
 
 
 class GameState:

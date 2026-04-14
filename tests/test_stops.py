@@ -4,7 +4,8 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.core.game_state import ActionStopResult, GameState
+from src.core.action_stop_result import ActionStopResult
+from src.core.game_state import GameState
 from src.core.map import CityData, FacilityData, Map
 from src.core.tile import Tile
 

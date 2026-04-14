@@ -4,7 +4,8 @@ import pytest
 
 from src.core.SpeedType import SpeedType
 from src.core.VehicleState import VehicleState
-from src.core.game_state import GameState, PlaceRoadResult
+from src.core.game_state import GameState
+from src.core.place_road_result import PlaceRoadResult
 from src.core.map import Map
 from src.core.tile import Plain, Tile, TileContent
 
