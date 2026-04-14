@@ -177,7 +177,8 @@ class GameState:
         for vehicle in self._owned_vehicles:
             if vehicle._state != VehicleState.NORMAL:
                 continue
-            vehicle.travel(game_speed)
+            slope_factor = self._get_slope_factor(vehicle)
+            vehicle.travel(game_speed * slope_factor)
             if getattr(vehicle, '_just_arrived', False):
                 self._handle_stop_arrival(vehicle)
 
@@ -186,6 +187,28 @@ class GameState:
             self._production_accumulator -= self.PRODUCTION_INTERVAL
             self._tick_supply_demand()
             self._tick_city_growth()
+
+    HILL_SLOWDOWN_FACTOR = 0.15  # 15% speed loss per height level uphill
+
+    def _get_slope_factor(self, vehicle) -> float:
+        """Return a speed multiplier (0..1] based on uphill slope."""
+        if self._map is None:
+            return 1.0
+        route = vehicle._route
+        if route is None or not route.stops:
+            return 1.0
+        next_stop = route.get_next_stop()
+        if next_stop is None:
+            return 1.0
+        vx, vy = vehicle._current_position
+        cur_tile = self._map.get_tile(int(vx), int(vy))
+        dst_tile = self._map.get_tile(int(next_stop.x), int(next_stop.y))
+        if cur_tile is None or dst_tile is None:
+            return 1.0
+        height_diff = dst_tile.height - cur_tile.height
+        if height_diff <= 0:
+            return 1.0  # downhill or flat — no penalty
+        return max(0.3, 1.0 - height_diff * self.HILL_SLOWDOWN_FACTOR)
 
     # ── Stop management ──────────────────────────────────────────
 

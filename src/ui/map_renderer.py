@@ -190,6 +190,36 @@ class MapRenderer:
         self._render_cities(surface, camera)
         self._render_facilities(surface, camera)
 
+    def render_vehicles(
+        self,
+        surface: pygame.Surface,
+        camera: Camera,
+        vehicles,
+    ) -> None:
+        """Draw owned vehicles at their interpolated map positions."""
+        from src.core.VehicleState import VehicleState
+
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+        sw, sh = surface.get_size()
+
+        for vehicle in vehicles:
+            if vehicle._state == VehicleState.IN_GARAGE:
+                continue
+
+            vx, vy = vehicle._current_position
+            sx = int(vx * ts - cam_x)
+            sy = int(vy * ts - cam_y)
+
+            # Frustum cull
+            if sx + ts < 0 or sy + ts < 0 or sx > sw or sy > sh:
+                continue
+
+            sprite_surface = vehicle._sprite.get(0, 0)
+            if sprite_surface.get_width() != ts or sprite_surface.get_height() != ts:
+                sprite_surface = pygame.transform.scale(sprite_surface, (ts, ts))
+            surface.blit(sprite_surface, (sx, sy))
+
     def screen_to_tile(self, screen_x: int, screen_y: int, camera: Camera) -> tuple[int, int]:
         """Convert screen pixel coordinates to tile grid coordinates."""
         cam_x, cam_y = camera.get_offset()
