@@ -77,13 +77,6 @@ class TestTileContent:
         assert tc.get_x() == 1
         assert tc.get_y() == 2
 
-    def test_tilecontent_draw(self, _m):
-        from src.core.TileContent import TileContent as TC
-        tc = TC(0, 0, 32, 32, "test")
-        mock_screen = MagicMock()
-        tc.draw(mock_screen, 32)
-        mock_screen.blit.assert_called_once()
-
     def test_tilecontent_is_ready_to_build_on(self, _m):
         from src.core.TileContent import TileContent as TC
         tc = TC(0, 0, 32, 32, "test")

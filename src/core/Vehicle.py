@@ -69,11 +69,6 @@ class Vehicle():
         # self._check_maintenance()
         return True
 
-    def draw(self, screen, tile_size):
-        x, y = self._current_position
-        screen.blit(self._sprite.get(0, 0),(x * tile_size, y * tile_size))
-
-
     def load(self, new_load) -> None:
         if self._cargo is not None:
             return
