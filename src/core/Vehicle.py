@@ -98,10 +98,3 @@ class Vehicle():
     def _check_gasoline(self,needed) -> bool:
         return self._gasoline_liters>=needed
 
-    def _check_age(self) -> None:
-        if self._age >50:
-            self._state = vs.BROKEN
-
-    def _check_maintenance(self)-> None:
-        if self._maintenance_interval>self._maintenance_level:
-            self._state = vs.BROKEN

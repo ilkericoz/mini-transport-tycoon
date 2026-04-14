@@ -129,29 +129,6 @@ class TestVehicle:
         v._state = VehicleState.BROKEN
         assert v.can_travel(1) is False
 
-    def test_check_age_breaks_vehicle(self):
-        v = _make_vehicle()
-        v._age = 51
-        v._check_age()
-        assert v._state == VehicleState.BROKEN
-
-    def test_check_age_ok(self):
-        v = _make_vehicle()
-        v._age = 10
-        v._check_age()
-        assert v._state == VehicleState.IN_GARAGE
-
-    def test_check_maintenance_breaks(self):
-        v = _make_vehicle(maintenance_level=10)
-        v._maintenance_interval = 20
-        v._check_maintenance()
-        assert v._state == VehicleState.BROKEN
-
-    def test_check_maintenance_ok(self):
-        v = _make_vehicle(maintenance_level=50)
-        v._maintenance_interval = 10
-        v._check_maintenance()
-        assert v._state == VehicleState.IN_GARAGE
 
 
 @patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
