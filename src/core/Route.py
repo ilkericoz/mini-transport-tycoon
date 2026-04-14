@@ -154,10 +154,8 @@ def find_road_path(
 
 def _is_stop_tile(tile) -> bool:
     """Check whether a tile's occupant is a Stop."""
-    occ = tile.occupant
-    if occ is None:
-        return False
-    return getattr(occ, 'name', '') == 'stop'
+    from src.core.Stop import Stop
+    return isinstance(tile.occupant, Stop)
 
 
 def _reconstruct(
