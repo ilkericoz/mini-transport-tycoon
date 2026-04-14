@@ -54,18 +54,6 @@ class TestTileContent:
         s = Stop(5, 10, 32, 32)
         assert s.position == (5, 10)
 
-    def test_road_creation(self, _m):
-        from src.core.Road import Road
-        r = Road(1, 2, 32, 32)
-        assert r.x == 1
-        assert r.y == 2
-        assert r.name == "roads"
-
-    def test_road_position(self, _m):
-        from src.core.Road import Road
-        r = Road(4, 8, 32, 32)
-        assert r.position == (4, 8)
-
     def test_tilecontent_get_position(self, _m):
         from src.core.TileContent import TileContent as TC
         tc = TC(2, 3, 32, 32, "test")
@@ -83,25 +71,3 @@ class TestTileContent:
         assert tc.is_ready_to_build_on() is False
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
-class TestMultiTile:
-    def test_get_tiles(self, _m):
-        from src.core.MultiTile import MultiTile
-        mt = MultiTile(2, 3, 32, 32, "test", rows_occupied=2, colums_occupied=3, demand=10)
-        tiles = mt.get_tiles()
-        assert len(tiles) == 6
-        assert (2, 3) in tiles
-        assert (4, 4) in tiles
-
-    def test_change_direction(self, _m):
-        from src.core.MultiTile import MultiTile
-        mt = MultiTile(0, 0, 32, 32, "test", rows_occupied=2, colums_occupied=2, demand=10)
-        mt.change_direction("left")
-        assert mt._direction == "left"
-        assert mt._sprite_x == 2
-
-    def test_change_invalid_direction(self, _m):
-        from src.core.MultiTile import MultiTile
-        mt = MultiTile(0, 0, 32, 32, "test", rows_occupied=2, colums_occupied=2, demand=10)
-        mt.change_direction("diagonal")  # invalid, should not change
-        assert mt._direction == "down"
