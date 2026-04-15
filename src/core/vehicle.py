@@ -1,6 +1,6 @@
-from src.core.VehicleState import VehicleState as vs
-from src.core.Route import Route
-from src.ui.Sprite import Sprite
+from src.core.vehicle_state import VehicleState as vs
+from src.core.route import Route
+from src.ui.sprite import Sprite
 
 class Vehicle():
     def __init__(self, speed: float, maintenance_cost: int, capacity: float, direction: int, gasoline_liters: float, gasoline_capacity: float, price: int, age: int, name: str,sprite_size: tuple[int,int], current_position: tuple[int,int],maintenance_level,

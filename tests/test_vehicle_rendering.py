@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.core.VehicleState import VehicleState
+from src.core.vehicle_state import VehicleState
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
@@ -12,8 +12,8 @@ from tests.helpers import make_mock_surface
 
 
 def _make_vehicle(**overrides):
-    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
-        from src.core.Vehicle import Vehicle
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
+        from src.core.vehicle import Vehicle
         defaults = dict(
             speed=0.1, maintenance_cost=10, capacity=50, direction=0,
             gasoline_liters=100, gasoline_capacity=100, price=1000, age=0,
@@ -38,14 +38,14 @@ def _make_flat_map(width=20, height=20, tile_height=1.0):
     return game_map
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(x, y, _m=None):
-    from src.core.Stop import Stop
+    from src.core.stop import Stop
     return Stop(x, y, 32, 32)
 
 
 def _make_route_with_stops(game_map, stop_a_pos=(0, 0), stop_b_pos=(5, 0)):
-    from src.core.Route import Route
+    from src.core.route import Route
     stop_a = _make_stop(*stop_a_pos)
     stop_b = _make_stop(*stop_b_pos)
     game_map.get_tile(*stop_a_pos).set_content(stop_a)
@@ -158,7 +158,7 @@ class TestHillSlowdown:
 
 
 class TestRenderVehicles:
-    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+    @patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
     def test_render_vehicles_called_without_error(self, _mock):
         """Smoke test: render_vehicles runs without crashing."""
         from src.ui.map_renderer import MapRenderer
@@ -186,7 +186,7 @@ class TestRenderVehicles:
         # Vehicle is visible, so blit should be called
         assert surface.blit.called
 
-    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+    @patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
     def test_garaged_vehicle_not_rendered(self, _mock):
         from src.ui.map_renderer import MapRenderer
         from src.ui.camera import Camera

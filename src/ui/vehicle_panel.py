@@ -5,9 +5,9 @@ from __future__ import annotations
 import pygame
 import pygame_gui
 
-from src.core.BusType import BusType
-from src.core.HeavyGoodsType import HeavyGoodsType
-from src.core.VehicleState import VehicleState
+from src.core.bus_type import BusType
+from src.core.heavy_goods_type import HeavyGoodsType
+from src.core.vehicle_state import VehicleState
 
 
 class VehicleShopPanel:

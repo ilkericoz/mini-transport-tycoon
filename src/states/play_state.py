@@ -3,7 +3,7 @@ import pygame_gui
 from src.core.place_road_result import PlaceRoadResult
 from src.ui.map_renderer import MapRenderer
 from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
-from src.states.State import State
+from src.states.state import State
 from src.ui.game_mode import GameMode
 
 
@@ -50,7 +50,7 @@ class PlayState(State):
                 self._route_selected_stops.clear()
                 self.game._window.show_feedback_label("Route cancelled")
                 return
-            from src.states.PauseState import PauseState
+            from src.states.pause_state import PauseState
             self.game._game_state.pause()
             self.game.change_state(PauseState(self.game, self))
             return
@@ -149,7 +149,7 @@ class PlayState(State):
             self._fleet_dirty = False
 
         if self.game._game_state.is_over:
-            from src.states.GameOverState import GameOverState
+            from src.states.game_over_state import GameOverState
             self.game.change_state(GameOverState(self.game))
 
     def render(self, screen) -> None:
@@ -340,7 +340,7 @@ class PlayState(State):
 
     def _route_build_click(self, tile_pos: tuple[int, int]) -> None:
         """Add or remove a stop at tile_pos from the route being built."""
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
 
         tx, ty = tile_pos
         tile = self.game._map.get_tile(tx, ty)
@@ -402,8 +402,8 @@ class PlayState(State):
 
     def _buy_vehicle(self, vtype, category: str) -> None:
         """Purchase a vehicle of the given type."""
-        from src.core.Bus import Bus
-        from src.core.HeavyGoods import HeavyGoods
+        from src.core.bus import Bus
+        from src.core.heavy_goods import HeavyGoods
 
         if category == "Bus":
             vehicle = Bus(direction=0, current_position=(0, 0), vehicle_type=vtype)
@@ -463,7 +463,7 @@ class PlayState(State):
         if tile is None:
             return
         
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
 
         if tile.occupant and isinstance(tile.occupant, Stop):
             can, result = self.game._game_state.can_demolish_stop(tx, ty)

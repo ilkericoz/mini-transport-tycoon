@@ -6,7 +6,7 @@ import pygame
 
 from src.core.game_state import GameState
 from src.infra.save_slots import NO_SAVES_MESSAGE, format_save_slot_label, list_save_slots
-from src.states import LoadGameState as load_game_state_module
+from src.states import load_game_state as load_game_state_module
 
 
 class DummyManager:
@@ -146,7 +146,7 @@ def test_back_button_returns_to_main_menu(monkeypatch, tmp_path):
         def __init__(self, game) -> None:
             self.game = game
 
-    monkeypatch.setattr("src.states.MainMenuState.MainMenuState", FakeMainMenuState)
+    monkeypatch.setattr("src.states.main_menu_state.MainMenuState", FakeMainMenuState)
 
     load_state.handle_event(
         pygame.event.Event(

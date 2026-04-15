@@ -1,5 +1,5 @@
 from src.core.tile import TileContent as BaseTileContent
-from src.ui.Sprite import Sprite
+from src.ui.sprite import Sprite
 
 class TileContent(BaseTileContent):
     def __init__(self,x,y,frame_height,frame_width,name,height=0,sprite_x=0,sprite_y=0):

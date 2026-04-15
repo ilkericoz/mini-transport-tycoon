@@ -1,6 +1,6 @@
 import pygame
 import pygame_gui
-from src.states.State import State
+from src.states.state import State
 
 
 class GameOverState(State):

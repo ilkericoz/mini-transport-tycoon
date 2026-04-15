@@ -22,19 +22,19 @@ def _make_map(width: int = 20, height: int = 20) -> Map:
     return game_map
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(x: int, y: int, _mock=None):
-    from src.core.Stop import Stop
+    from src.core.stop import Stop
     return Stop(x, y, 32, 32)
 
 
 # ── Stop inventory ────────────────────────────────────────────────────────────
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 class TestStopInventory:
     def _stop(self, x=5, y=5):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         return Stop(x, y, 32, 32)
 
     def test_stop_starts_empty(self, _m):
@@ -155,10 +155,10 @@ class TestCityPassengerGeneration:
 # ── GameState supply/demand integration ──────────────────────────────────────
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 class TestGameStateSupplyDemand:
     def _make_state_with_farm_and_stop(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         game_map = _make_map()
         farm = FacilityData(x=0, y=0, rows=2, cols=2, name="farm", facility_type="farm")
         game_map.facilities.append(farm)
@@ -168,14 +168,14 @@ class TestGameStateSupplyDemand:
         return state, farm, stop
 
     def test_add_stop_registers_it(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         state = GameState()
         stop = Stop(0, 0, 32, 32)
         state.add_stop(stop)
         assert stop in state.stops
 
     def test_add_stop_idempotent(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         state = GameState()
         stop = Stop(0, 0, 32, 32)
         state.add_stop(stop)
@@ -183,7 +183,7 @@ class TestGameStateSupplyDemand:
         assert state.stops.count(stop) == 1
 
     def test_remove_stop(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         state = GameState()
         stop = Stop(0, 0, 32, 32)
         state.add_stop(stop)
@@ -213,7 +213,7 @@ class TestGameStateSupplyDemand:
         assert farm.storage.get("rice", 0) == 0.0
 
     def test_no_push_to_far_stop(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         game_map = _make_map()
         farm = FacilityData(x=0, y=0, rows=2, cols=2, name="farm", facility_type="farm")
         farm.storage["rice"] = 5.0
@@ -225,7 +225,7 @@ class TestGameStateSupplyDemand:
         assert far_stop.inventory.get("rice", 0) == 0
 
     def test_passengers_pushed_to_nearby_stop(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         game_map = _make_map()
         city = CityData(x=0, y=0, rows=3, cols=3, name="City", population=100)
         game_map.cities.append(city)
@@ -236,7 +236,7 @@ class TestGameStateSupplyDemand:
         assert stop.inventory.get("passenger", 0) == 6.0
 
     def test_goods_split_evenly_across_stops(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         game_map = _make_map()
         farm = FacilityData(x=0, y=0, rows=2, cols=2, name="farm", facility_type="farm")
         farm.storage["rice"] = 10.0

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from src.core.map import Map
 
-from src.core.Stop import Stop
+from src.core.stop import Stop
 
 
 class Route:
@@ -154,7 +154,7 @@ def find_road_path(
 
 def _is_stop_tile(tile) -> bool:
     """Check whether a tile's occupant is a Stop."""
-    from src.core.Stop import Stop
+    from src.core.stop import Stop
     return isinstance(tile.occupant, Stop)
 
 
