@@ -128,7 +128,6 @@ class LoadGameState(State):
         center_y = height // 2
         list_width, list_height = 420, 140
         button_width = 180
-        # button_height = 50
         spacing = 20
 
         self.save_list.set_relative_position(
