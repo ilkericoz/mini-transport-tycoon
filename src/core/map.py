@@ -1,10 +1,10 @@
 """Map — the 2D grid of tiles."""
 
 from __future__ import annotations
-from dataclasses import dataclass
-from typing import Iterator
+from dataclasses import dataclass, field
+from typing import ClassVar, Iterator
 
-from src.core.tile import Tile
+from src.core.tile import Plain, Tile
 
 
 @dataclass
@@ -17,6 +17,176 @@ class CityData:
     name: str
     population: int = 0
     demand: int = 100
+    _waiting_passengers: float = field(default=0.0, init=False, repr=False)
+    _expanded_tiles: set[tuple[int, int]] = field(default_factory=set, init=False, repr=False)
+    _road_positions: set[tuple[int, int]] = field(default_factory=set, init=False, repr=False)
+    _recent_traffic: float = field(default=0.0, init=False, repr=False)
+    _expansion_progress: float = field(default=0.0, init=False, repr=False)
+
+    PASSENGER_RATE: ClassVar[float] = 0.5   # passengers generated per production tick per 100 pop
+    MAX_PASSENGERS: ClassVar[float] = 20.0  # cap per tick
+    GROWTH_RATE: ClassVar[float] = 0.01
+    TRAFFIC_NORMALIZATION: ClassVar[float] = 10.0
+    EXPANSION_THRESHOLD: ClassVar[float] = 1.0
+
+    def __post_init__(self) -> None:
+        self._road_positions = self._generate_cross_roads()
+
+    def _generate_cross_roads(self) -> set[tuple[int, int]]:
+        road_positions: set[tuple[int, int]] = set()
+        mid_row = self.rows // 2
+        mid_col = self.cols // 2
+
+        for row in range(self.rows):
+            for col in range(self.cols):
+                if row == mid_row or col == mid_col:
+                    road_positions.add((self.x + col, self.y + row))
+
+        return road_positions
+
+    def get_tiles(self) -> list[tuple[int, int]]:
+        tiles = {
+            (self.x + col, self.y + row)
+            for row in range(self.rows)
+            for col in range(self.cols)
+        }
+        tiles.update(self._expanded_tiles)
+        return sorted(tiles, key=lambda pos: (pos[1], pos[0]))
+
+    def contains_tile(self, x: int, y: int) -> bool:
+        if self.x <= x < self.x + self.cols and self.y <= y < self.y + self.rows:
+            return True
+        return (x, y) in self._expanded_tiles
+
+    def is_road(self, x: int, y: int) -> bool:
+        return (x, y) in self._road_positions
+
+    @property
+    def waiting_passengers(self) -> float:
+        return self._waiting_passengers
+
+    def generate_passengers(self) -> float:
+        """Return how many passengers this city produces this production tick."""
+        if self.population <= 0:
+            return 0.0
+        return min(self.population / 100.0 * self.PASSENGER_RATE, self.MAX_PASSENGERS)
+
+    def generate_passenger_demand(self, ratio: float = 0.1):
+        from src.core.entities import Passenger
+
+        amount = max(0.0, self.population * ratio)
+        self._waiting_passengers += amount
+        return Passenger(amount)
+
+    def take_waiting_passengers(self, amount: float):
+        from src.core.entities import Passenger
+
+        taken = min(max(amount, 0), self._waiting_passengers)
+        self._waiting_passengers -= taken
+        if taken <= 0:
+            return None
+        return Passenger(taken)
+
+    def update(self, supply_factor: float = 1.0) -> None:
+        growth = self.population * self.GROWTH_RATE * max(supply_factor, 0.0)
+        self.population = min(self.population + growth, self.demand)
+
+    def record_delivery(self, amount: float) -> None:
+        if amount > 0:
+            self._recent_traffic += amount / self.TRAFFIC_NORMALIZATION
+
+    def consume_growth_traffic(self) -> float:
+        traffic = self._recent_traffic
+        self._recent_traffic = 0.0
+        return traffic
+
+    def apply_growth_cycle(self, game_map: Map | None = None, *, idle_traffic: float = 0.0) -> bool:
+        traffic_level = self.consume_growth_traffic()
+        self.update(supply_factor=max(idle_traffic, traffic_level))
+        if game_map is None or traffic_level <= 0:
+            return False
+
+        self._expansion_progress += traffic_level
+        if self._expansion_progress < self.EXPANSION_THRESHOLD:
+            return False
+
+        expanded = self.expand(game_map)
+        if expanded:
+            self._expansion_progress = max(
+                0.0, self._expansion_progress - self.EXPANSION_THRESHOLD
+            )
+        return expanded
+
+    def grow(self, traffic_level: float = 1.0, game_map: Map | None = None) -> bool:
+        self.update(supply_factor=max(traffic_level, 0.0))
+        if game_map is None or traffic_level <= 0:
+            return False
+        return self.expand(game_map)
+
+    def _is_blocked_by_other_location(self, game_map: Map, x: int, y: int) -> bool:
+        for city in game_map.cities:
+            if city is self:
+                continue
+            if city.contains_tile(x, y):
+                return True
+
+        for facility in game_map.facilities:
+            if facility.x <= x < facility.x + facility.cols and facility.y <= y < facility.y + facility.rows:
+                return True
+
+        return False
+
+    def expand(self, game_map: Map) -> bool:
+        occupied_tiles = set(self.get_tiles())
+        candidates = set()
+        for x, y in occupied_tiles:
+            for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
+                candidate = (x + dx, y + dy)
+                if candidate not in occupied_tiles:
+                    candidates.add(candidate)
+
+        def _sort_key(position: tuple[int, int]) -> tuple[int, int, int]:
+            x, y = position
+            touches_road = any(
+                (x + dx, y + dy) in self._road_positions
+                for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]
+            )
+            return (0 if touches_road else 1, y, x)
+
+        for x, y in sorted(candidates, key=_sort_key):
+            if not game_map.in_bounds(x, y):
+                continue
+            if self._is_blocked_by_other_location(game_map, x, y):
+                continue
+
+            tile = game_map.get_tile(x, y)
+            if tile is None or tile.has_road:
+                continue
+
+            occupant = tile.occupant
+            if occupant is not None and not isinstance(occupant, Plain):
+                continue
+
+            self._expanded_tiles.add((x, y))
+            if any(
+                (x + dx, y + dy) in self._road_positions
+                for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]
+            ):
+                self._road_positions.add((x, y))
+            return True
+
+        return False
+
+    def receive_cargo(self, entity) -> None:
+        from src.core.entities import Passenger, Rice
+
+        amount = getattr(entity, "amount", 0.0)
+        self.record_delivery(amount)
+
+        if isinstance(entity, Rice):
+            self.population += amount * 0.2
+        elif isinstance(entity, Passenger):
+            self.population += amount * 0.05
 
 
 @dataclass
@@ -29,6 +199,39 @@ class FacilityData:
     name: str
     facility_type: str  # e.g. "farm", "mine", "steel_mill"
     demand: int = 50
+    storage: dict = field(default_factory=dict)  # cargo_type (str) -> float
+
+    MAX_STORAGE: ClassVar[int] = 20
+    _PRODUCTION: ClassVar[dict] = {
+        "farm": {"rice": 1.0},
+        "mine": {"iron_ore": 1.0},
+        "steel_mill": {"steel": 1.0},
+    }
+    _CONSUMES: ClassVar[dict] = {
+        "steel_mill": {"iron_ore": 2.0},
+    }
+
+    def get_tiles(self) -> list[tuple[int, int]]:
+        return [
+            (self.x + col, self.y + row)
+            for row in range(self.rows)
+            for col in range(self.cols)
+        ]
+
+    def contains_tile(self, x: int, y: int) -> bool:
+        return self.x <= x < self.x + self.cols and self.y <= y < self.y + self.rows
+
+    def produce(self) -> None:
+        """Run one production tick: consume inputs (if any) and output goods."""
+        ft = self.facility_type
+        for mat, amt in self._CONSUMES.get(ft, {}).items():
+            if self.storage.get(mat, 0) < amt:
+                return  # not enough input material
+        for mat, amt in self._CONSUMES.get(ft, {}).items():
+            self.storage[mat] = self.storage.get(mat, 0) - amt
+        for mat, amt in self._PRODUCTION.get(ft, {}).items():
+            current = self.storage.get(mat, 0)
+            self.storage[mat] = min(current + amt, self.MAX_STORAGE)
 
 
 class Map:

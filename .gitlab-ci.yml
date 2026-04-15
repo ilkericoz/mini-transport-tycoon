@@ -1,6 +1,7 @@
 stages:
   - test
   - lint
+  - deploy
 
 test:
   stage: test
@@ -8,7 +9,12 @@ test:
   before_script:
     - pip install -r requirements.txt
   script:
-    - pytest --cov=src --cov-report=term tests/
+    - pytest --cov=src --cov-report=term --cov-report=html:htmlcov tests/
+  artifacts:
+    paths:
+      - htmlcov/
+    expire_in: 30 days
+  coverage: '/TOTAL.*\s(\d+)%/'
 
 lint:
   stage: lint
@@ -18,3 +24,16 @@ lint:
   script:
     - ruff check src/
   allow_failure: true
+
+pages:
+  stage: deploy
+  dependencies:
+    - test
+  script:
+    - mv htmlcov/ public/
+  artifacts:
+    paths:
+      - public/
+  only:
+    - development
+    - master

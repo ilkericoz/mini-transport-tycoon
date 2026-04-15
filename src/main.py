@@ -9,7 +9,7 @@ from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.terrain import Terrain
 from src.ui.game_window import GameWindow
-from src.states.MainMenuState import MainMenuState
+from src.states.main_menu_state import MainMenuState
 
 class Game:
     """Top-level game controller."""
@@ -25,7 +25,8 @@ class Game:
         self._game_state = GameState(game_map=self._map)
         self._terrain = Terrain(self._map)
         # Build the UI
-        self._window = GameWindow(self._map, self._terrain,self._game_state)
+        self._window = GameWindow(self._map, self._terrain, self._game_state)
+        self.current_save_path: str | None = None
 
         self._state = MainMenuState(self)
 
@@ -41,7 +42,7 @@ class Game:
                 self._state.handle_event(event)
 
             self._state.update(dt)
-            self._state.render(self._window._screen)
+            self._state.render(pygame.display.get_surface())
 
             pygame.display.update()
 
@@ -52,15 +53,17 @@ class Game:
         self._game_state = GameState(game_map=self._map)
         self._terrain = Terrain(self._map)
         self._window = GameWindow(self._map, self._terrain, self._game_state)
+        self.current_save_path = None
         self._state = MainMenuState(self)
 
     def load_game(self, filepath: str) -> None:
         """Load a saved game and transition to PlayState."""
-        from src.states.PlayState import PlayState
+        from src.states.play_state import PlayState
         self._game_state = GameState.load_game_state(filepath)
         self._map = self._game_state.game_map
         self._terrain = Terrain(self._map)
         self._window = GameWindow(self._map, self._terrain, self._game_state)
+        self.current_save_path = filepath
         self._state = PlayState(self)
 
     def quit(self) -> None:

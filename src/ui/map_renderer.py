@@ -190,6 +190,36 @@ class MapRenderer:
         self._render_cities(surface, camera)
         self._render_facilities(surface, camera)
 
+    def render_vehicles(
+        self,
+        surface: pygame.Surface,
+        camera: Camera,
+        vehicles,
+    ) -> None:
+        """Draw owned vehicles at their interpolated map positions."""
+        from src.core.vehicle_state import VehicleState
+
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+        sw, sh = surface.get_size()
+
+        for vehicle in vehicles:
+            if vehicle._state == VehicleState.IN_GARAGE:
+                continue
+
+            vx, vy = vehicle._current_position
+            sx = int(vx * ts - cam_x)
+            sy = int(vy * ts - cam_y)
+
+            # Frustum cull
+            if sx + ts < 0 or sy + ts < 0 or sx > sw or sy > sh:
+                continue
+
+            sprite_surface = vehicle._sprite.get(0, 0)
+            if sprite_surface.get_width() != ts or sprite_surface.get_height() != ts:
+                sprite_surface = pygame.transform.scale(sprite_surface, (ts, ts))
+            surface.blit(sprite_surface, (sx, sy))
+
     def screen_to_tile(self, screen_x: int, screen_y: int, camera: Camera) -> tuple[int, int]:
         """Convert screen pixel coordinates to tile grid coordinates."""
         cam_x, cam_y = camera.get_offset()
@@ -213,6 +243,27 @@ class MapRenderer:
     def _has_road(self, x: int, y: int) -> bool:
         tile = self._map.get_tile(x, y)
         return tile is not None and tile.has_road
+
+    def _iter_location_tiles(self, location) -> list[tuple[int, int]]:
+        return list(location.get_tiles())
+
+    def _city_has_road(self, city, x: int, y: int) -> bool:
+        return city.is_road(x, y)
+
+    def _city_or_map_has_road(self, city, x: int, y: int) -> bool:
+        return self._has_road(x, y) or self._city_has_road(city, x, y)
+
+    def _get_city_road_mask(self, city, x: int, y: int) -> int:
+        mask = 0
+        if self._city_or_map_has_road(city, x, y - 1):
+            mask |= self.ROAD_UP
+        if self._city_or_map_has_road(city, x + 1, y):
+            mask |= self.ROAD_RIGHT
+        if self._city_or_map_has_road(city, x, y + 1):
+            mask |= self.ROAD_DOWN
+        if self._city_or_map_has_road(city, x - 1, y):
+            mask |= self.ROAD_LEFT
+        return mask
 
     def _get_road_sprite_variant(self, mask: int) -> tuple[int, int, int]:
         return self.ROAD_SPRITE_VARIANTS.get(mask, self.ROAD_SPRITE_VARIANTS[0])
@@ -384,10 +435,18 @@ class MapRenderer:
         cam_x, cam_y = camera.get_offset()
 
         for city in self._map.cities:
-            sx = int(city.x * ts - cam_x)
-            sy = int(city.y * ts - cam_y)
-            w = city.cols * ts
-            h = city.rows * ts
+            city_tiles = self._iter_location_tiles(city)
+            if not city_tiles:
+                continue
+
+            xs = [x for x, _ in city_tiles]
+            ys = [y for _, y in city_tiles]
+            min_x, max_x = min(xs), max(xs)
+            min_y, max_y = min(ys), max(ys)
+            sx = int(min_x * ts - cam_x)
+            sy = int(min_y * ts - cam_y)
+            w = (max_x - min_x + 1) * ts
+            h = (max_y - min_y + 1) * ts
 
             # Frustum cull
             if sx + w < 0 or sy + h < 0:
@@ -396,16 +455,28 @@ class MapRenderer:
             if sx > sw or sy > sh:
                 continue
 
-            # Try sprite, fall back to colored rect
-            sprite = self._sprite_manager.get_sprite("city", 0, 0)
-            if sprite:
-                scaled = pygame.transform.scale(sprite, (w, h))
-                surface.blit(scaled, (sx, sy))
-            else:
-                pygame.draw.rect(surface, self.CITY_COLOR, (sx, sy, w, h))
+            city_sprite = self._sprite_manager.get_sprite("city", 0, 0)
+            scaled_city_sprite = None
+            if city_sprite:
+                scaled_city_sprite = pygame.transform.scale(city_sprite, (ts, ts))
 
-            # Border
-            pygame.draw.rect(surface, (220, 220, 220), (sx, sy, w, h), 1)
+            for tx, ty in city_tiles:
+                tile_sx = int(tx * ts - cam_x)
+                tile_sy = int(ty * ts - cam_y)
+
+                if self._city_has_road(city, tx, ty):
+                    road_mask = self._get_city_road_mask(city, tx, ty)
+                    road_sprite = self._get_road_sprite(road_mask)
+                    if road_sprite:
+                        surface.blit(road_sprite, (tile_sx, tile_sy))
+                    else:
+                        pygame.draw.rect(surface, (90, 90, 90), (tile_sx, tile_sy, ts, ts))
+                elif scaled_city_sprite is not None:
+                    surface.blit(scaled_city_sprite, (tile_sx, tile_sy))
+                else:
+                    pygame.draw.rect(surface, self.CITY_COLOR, (tile_sx, tile_sy, ts, ts))
+
+                pygame.draw.rect(surface, (220, 220, 220), (tile_sx, tile_sy, ts, ts), 1)
 
             # Name label above the city
             font = self._get_label_font()

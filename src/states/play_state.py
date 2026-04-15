@@ -1,0 +1,482 @@
+import pygame
+import pygame_gui
+from src.core.place_road_result import PlaceRoadResult
+from src.ui.map_renderer import MapRenderer
+from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
+from src.states.state import State
+from src.ui.game_mode import GameMode
+
+
+class PlayState(State):
+    def __init__(self, game,screen_size:tuple[int,int]=(1024, 768)):
+        super().__init__(game)
+        self.screen_size=screen_size
+        self._hover_tile:tuple[int, int] | None = None
+
+        # Drag-to-build state
+        self._drag_start = None       # (tile_x, tile_y) where drag began
+        self._drag_tiles = []         # list of (tile_x, tile_y) in the drag path
+        self._is_dragging = False
+        self._build_preview_cache: dict[bool, pygame.Surface] = {}
+
+        self._ui_font = pygame.font.SysFont("consolas", 14)
+
+        # Route building state
+        self._route_selected_stops: list = []  # Stop objects selected for new route
+
+        # Vehicle panels
+        screen_w, screen_h = self.game._window._screen.get_size()
+        ui_mgr = self.game._window._ui_manager
+        self._vehicle_shop = VehicleShopPanel(ui_mgr, (screen_w, screen_h))
+        self._fleet_panel = FleetPanel(ui_mgr, (screen_w, screen_h))
+        self._fleet_dirty = True
+
+        # Panel toggle buttons in the top-right
+        btn_w, btn_h = 80, 30
+        self._shop_btn = pygame_gui.elements.UIButton(
+            relative_rect=pygame.Rect(screen_w - btn_w * 2 - 16, 8, btn_w, btn_h),
+            text="Shop",
+            manager=ui_mgr,
+        )
+        self._fleet_btn = pygame_gui.elements.UIButton(
+            relative_rect=pygame.Rect(screen_w - btn_w - 8, 8, btn_w, btn_h),
+            text="Fleet",
+            manager=ui_mgr,
+        )
+
+    def handle_event(self, event) -> None:
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            if self._route_selected_stops:
+                self._route_selected_stops.clear()
+                self.game._window.show_feedback_label("Route cancelled")
+                return
+            from src.states.pause_state import PauseState
+            self.game._game_state.pause()
+            self.game.change_state(PauseState(self.game, self))
+            return
+
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+            if self.game._window.mode == GameMode.ROUTE_BUILD and self._route_selected_stops:
+                self._route_build_confirm()
+                return
+
+        self.game._window.handle_event(event)
+
+        # Handle panel toggle buttons and panel actions
+        if event.type == pygame_gui.UI_BUTTON_PRESSED:
+            if event.ui_element == self._shop_btn:
+                self._vehicle_shop.toggle()
+                return
+            if event.ui_element == self._fleet_btn:
+                self._fleet_panel.toggle()
+                self._fleet_dirty = True
+                return
+            self._handle_panel_buttons(event.ui_element)
+
+        # Clear route selection when switching away from ROUTE_BUILD
+        if self.game._window.mode != GameMode.ROUTE_BUILD and self._route_selected_stops:
+            self._route_selected_stops.clear()
+
+        mode = self.game._window.mode
+        if event.type == pygame.MOUSEMOTION:
+            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE,GameMode.ROUTE_BUILD):
+                self._hover_tile = self.game._window.screen_to_tile(event.pos)
+                if self._is_dragging and self._drag_start:
+                    self._update_drag_path()
+            else:
+                self._hover_tile = None
+
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            if self.game._window._ui_manager.get_hovering_any_element():
+                return
+            if event.button == 1 and self.game._window.handle_minimap_click(event.pos):
+                self._hover_tile = None
+                return
+
+            tile_pos = self.game._window.screen_to_tile(event.pos)
+            if mode == GameMode.TERRAFORM and tile_pos:
+                tx, ty = tile_pos
+                if event.button == 1:
+                    result = self.game._game_state.terraform_raise(tx, ty)
+                elif event.button == 3:
+                    result = self.game._game_state.terraform_lower(tx, ty)
+                else:
+                    result = None
+                if result and result != "success":
+                    self.game._window.show_feedback_label(result)
+                elif result == "success":
+                    self.game._window.show_feedback_label("Terraformed!", 1.0)
+                return
+
+            if mode == GameMode.DEMOLISH and tile_pos and event.button == 1:
+                self._demolish_mode(tile_pos)
+            if mode == GameMode.STOP_PLACE and tile_pos:
+                tx, ty = tile_pos
+                result = self.game._game_state.place_stop(tx,ty)
+                self.game._window.show_feedback_label(result.value.replace("_", " ").capitalize())
+
+            if mode == GameMode.ROUTE_BUILD and tile_pos:
+                if event.button == 1:
+                    self._route_build_click(tile_pos)
+                    return
+                elif event.button == 3:
+                    self._route_build_confirm()
+                    return
+
+            if event.button == 1 and self._hover_tile:
+                if mode == GameMode.ROAD_BUILD:
+                    self._drag_start = self._hover_tile
+                    self._is_dragging = True
+                    self._drag_tiles = [self._hover_tile]
+
+        elif event.type == pygame.MOUSEBUTTONUP:
+            if event.button == 1 and self._is_dragging:
+                if mode == GameMode.ROAD_BUILD:
+                    self._place_drag_roads()
+                self._is_dragging = False
+                self._drag_start = None
+                self._drag_tiles = []
+
+
+    def update(self, dt) -> None:
+        self.game._window.handle_input()
+        self.game._game_state.tick(dt)
+        self.game._window.update(dt)
+
+        # Rebuild fleet panel when visible and dirty
+        if self._fleet_panel.visible and self._fleet_dirty:
+            self._fleet_panel.rebuild(self.game._game_state.owned_vehicles)
+            self._fleet_dirty = False
+
+        if self.game._game_state.is_over:
+            from src.states.game_over_state import GameOverState
+            self.game.change_state(GameOverState(self.game))
+
+    def render(self, screen) -> None:
+        self.game._window.render()
+        mode = self.game._window.mode
+
+        # Draw existing route paths on the map
+        self._render_route_paths(screen)
+
+        # Draw route-building selection
+        if mode == GameMode.ROUTE_BUILD and self._route_selected_stops:
+            self._render_route_build_selection(screen)
+
+        if mode == GameMode.ROAD_BUILD:
+            ts = MapRenderer.TILE_SIZE
+            cam_x, cam_y = self.game._window._camera.get_offset()
+
+            if self._is_dragging and self._drag_tiles:
+                # Show drag preview for all tiles in the path
+                for tx, ty in self._drag_tiles:
+                    self._draw_build_preview(screen, tx, ty, cam_x, cam_y, ts)
+            elif self._hover_tile:
+                # Single tile hover highlight
+                tile_x, tile_y = self._hover_tile
+                self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
+
+        elif mode == GameMode.TERRAFORM and self._hover_tile:
+            ts = MapRenderer.TILE_SIZE
+            cam_x, cam_y = self.game._window._camera.get_offset()
+            tile_x, tile_y = self._hover_tile
+            sx = int(tile_x * ts - cam_x)
+            sy = int(tile_y * ts - cam_y)
+            tile = self.game._map.get_tile(tile_x, tile_y)
+
+            if tile:
+                can_raise = self.game._terrain.can_terraform_raise(tile)
+                can_lower = self.game._terrain.can_terraform_lower(tile)
+
+                if can_raise and can_lower:
+                    color = (255, 255, 0, 100)
+                elif can_raise:
+                    color = (0, 255, 0, 100)
+                elif can_lower:
+                    color = (0, 0, 180, 180)
+                else:
+                    color = (255, 0, 0, 100)
+
+                hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
+                hover_surf.fill(color)
+                screen.blit(hover_surf, (sx, sy))
+        elif mode == GameMode.STOP_PLACE and self._hover_tile:
+            ts = MapRenderer.TILE_SIZE
+            cam_x, cam_y = self.game._window._camera.get_offset()
+            tile_x, tile_y = self._hover_tile
+
+            sx = int(tile_x * ts - cam_x)
+            sy = int(tile_y * ts - cam_y)
+
+            self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
+
+        #show cost of building/terraforming
+        if self._hover_tile:
+            ts = MapRenderer.TILE_SIZE
+            cam_x, cam_y = self.game._window._camera.get_offset()
+            tx, ty = self._hover_tile
+
+            sx = int(tx * ts - cam_x)
+            sy = int(ty * ts - cam_y)
+
+            mode = self.game._window.mode
+            text = None
+            color = (255, 255, 255)
+
+            if mode == GameMode.ROAD_BUILD:
+                cost = self.game._game_state.road_construction_cost
+                text = f"${cost}"
+                if self.game._game_state.player_capital < cost:
+                    color = (255, 80, 80)
+
+            elif mode == GameMode.TERRAFORM:
+                raise_cost = self.game._game_state.terraform_raise_cost
+                lower_cost = self.game._game_state.terraform_lower_cost
+                text = f"+ ${raise_cost} | - ${lower_cost}"
+
+                if self.game._game_state.player_capital < min(raise_cost, lower_cost):
+                    color = (255, 80, 80)
+
+            if text:
+                label = self._ui_font.render(text, True, color)
+
+                bg = pygame.Surface(
+                    (label.get_width() + 6, label.get_height() + 4),
+                    pygame.SRCALPHA
+                )
+                bg.fill((0, 0, 0, 160))
+
+                screen.blit(bg, (sx, sy - label.get_height() - 6))
+                screen.blit(label, (sx + 3, sy - label.get_height() - 4))
+
+
+    def _update_drag_path(self) -> None:
+        """Build a straight line (horizontal or vertical) from drag start to hover tile."""
+        if not self._drag_start or not self._hover_tile:
+            return
+        sx, sy = self._drag_start
+        ex, ey = self._hover_tile
+        dx = ex - sx
+        dy = ey - sy
+
+        tiles = []
+        # L-shaped path: horizontal first, then vertical
+        x_step = 1 if dx >= 0 else -1
+        y_step = 1 if dy >= 0 else -1
+
+        # Horizontal segment
+        for x in range(sx, ex + x_step, x_step):
+            tiles.append((x, sy))
+
+        # Vertical segment (skip the corner tile, already added)
+        for y in range(sy + y_step, ey + y_step, y_step):
+            tiles.append((ex, y))
+
+        self._drag_tiles = tiles
+
+    def _place_drag_roads(self) -> None:
+        """Place roads along the entire drag path."""
+        placed = 0
+        last_error = None
+        for tx, ty in self._drag_tiles:
+            tile = self.game._map.get_tile(tx, ty)
+            if not tile:
+                continue
+            if tile.has_road:
+                continue
+            result = self.game._game_state.place_road(tx, ty)
+            if result == PlaceRoadResult.SUCCESS:
+                placed += 1
+            elif result == PlaceRoadResult.INSUFFICIENT_FUNDS:
+                last_error = "Not enough money"
+                break  # Stop placing if out of money
+            else:
+                last_error = result.value
+
+        if placed > 0:
+            self.game._window.show_feedback_label(f"Built {placed} road(s)")
+        elif last_error:
+            self.game._window.show_feedback_label(last_error)
+
+    def _draw_build_preview(
+        self,
+        screen: pygame.Surface,
+        tile_x: int,
+        tile_y: int,
+        cam_x: float,
+        cam_y: float,
+        tile_size: int,
+    ) -> None:
+        sx = int(tile_x * tile_size - cam_x)
+        sy = int(tile_y * tile_size - cam_y)
+        tile = self.game._map.get_tile(tile_x, tile_y)
+        mode = self.game._window.mode
+        if mode==GameMode.ROAD_BUILD:
+            is_valid = tile is not None and self.game._terrain.can_build(tile)
+        elif mode == GameMode.STOP_PLACE:
+            is_valid, _ = self.game._game_state._can_place_stop(tile_x, tile_y)
+        screen.blit(self._get_build_preview_surface(tile_size, is_valid), (sx, sy))
+
+    def _get_build_preview_surface(
+        self,
+        tile_size: int,
+        is_valid: bool,
+    ) -> pygame.Surface:
+        if is_valid in self._build_preview_cache:
+            return self._build_preview_cache[is_valid]
+
+        preview = pygame.Surface((tile_size, tile_size), pygame.SRCALPHA)
+        if is_valid:
+            preview.fill((84, 196, 102, 42))
+            pygame.draw.rect(preview, (116, 228, 134, 188), preview.get_rect(), 3)
+        else:
+            preview.fill((196, 92, 92, 42))
+            pygame.draw.rect(preview, (228, 124, 124, 188), preview.get_rect(), 3)
+
+        self._build_preview_cache[is_valid] = preview
+        return preview
+
+    # ── Route building ──────────────────────────────────────────
+
+    def _route_build_click(self, tile_pos: tuple[int, int]) -> None:
+        """Add or remove a stop at tile_pos from the route being built."""
+        from src.core.stop import Stop
+
+        tx, ty = tile_pos
+        tile = self.game._map.get_tile(tx, ty)
+        if tile is None:
+            return
+
+        occ = tile.occupant
+        if not isinstance(occ, Stop):
+            self.game._window.show_feedback_label("Click on a stop")
+            return
+
+        # Toggle: if already selected, remove it
+        if occ in self._route_selected_stops:
+            self._route_selected_stops.remove(occ)
+            self.game._window.show_feedback_label("Stop removed from route")
+        else:
+            self._route_selected_stops.append(occ)
+            count = len(self._route_selected_stops)
+            self.game._window.show_feedback_label(
+                f"Stop {count} selected — right-click or Enter to confirm"
+            )
+
+    def _route_build_confirm(self) -> None:
+        """Create a route from the selected stops."""
+        if len(self._route_selected_stops) < 2:
+            self.game._window.show_feedback_label("Need at least 2 stops")
+            return
+
+        route, msg = self.game._game_state.create_route(self._route_selected_stops)
+        if route is None:
+            self.game._window.show_feedback_label(msg)
+        else:
+            self.game._window.show_feedback_label(f"Route #{route.id} created!")
+        self._route_selected_stops.clear()
+
+    def _handle_panel_buttons(self, ui_element) -> None:
+        """Handle button presses from vehicle shop and fleet panels."""
+        # Vehicle shop: buy a vehicle
+        result = self._vehicle_shop.handle_button(ui_element)
+        if result is not None:
+            vtype, category = result
+            self._buy_vehicle(vtype, category)
+            return
+
+        # Fleet panel: stop/resume/sell
+        result = self._fleet_panel.handle_button(ui_element)
+        if result is not None:
+            action, vehicle = result
+            if action == "stop":
+                ok, msg = self.game._game_state.stop_vehicle(vehicle)
+            elif action == "resume":
+                ok, msg = self.game._game_state.resume_vehicle(vehicle)
+            elif action == "sell":
+                ok, msg = self.game._game_state.sell_vehicle(vehicle)
+            else:
+                return
+            self.game._window.show_feedback_label(msg)
+            self._fleet_dirty = True
+
+    def _buy_vehicle(self, vtype, category: str) -> None:
+        """Purchase a vehicle of the given type."""
+        from src.core.bus import Bus
+        from src.core.heavy_goods import HeavyGoods
+
+        if category == "Bus":
+            vehicle = Bus(direction=0, current_position=(0, 0), vehicle_type=vtype)
+        else:
+            vehicle = HeavyGoods(direction=0, current_position=(0, 0), vehicle_type=vtype)
+
+        ok, msg = self.game._game_state.purchase_vehicle(vehicle)
+        self.game._window.show_feedback_label(msg)
+        if ok:
+            self._fleet_dirty = True
+
+    def _render_route_paths(self, screen: pygame.Surface) -> None:
+        """Draw lines along existing route paths on the map."""
+        ts = MapRenderer.TILE_SIZE
+        cam_x, cam_y = self.game._window._camera.get_offset()
+
+        for route in self.game._game_state.routes:
+            path = route.full_path
+            if len(path) < 2:
+                continue
+            points = [
+                (int((x + 0.5) * ts - cam_x), int((y + 0.5) * ts - cam_y))
+                for x, y in path
+            ]
+            pygame.draw.lines(screen, (255, 200, 50, 200), False, points, 2)
+
+    def _render_route_build_selection(self, screen: pygame.Surface) -> None:
+        """Highlight stops selected for the route being built."""
+        ts = MapRenderer.TILE_SIZE
+        cam_x, cam_y = self.game._window._camera.get_offset()
+
+        for i, stop in enumerate(self._route_selected_stops):
+            sx = int(stop.x * ts - cam_x)
+            sy = int(stop.y * ts - cam_y)
+
+            # Green highlight
+            highlight = pygame.Surface((ts, ts), pygame.SRCALPHA)
+            highlight.fill((50, 255, 100, 80))
+            pygame.draw.rect(highlight, (100, 255, 150, 200), highlight.get_rect(), 2)
+            screen.blit(highlight, (sx, sy))
+
+            # Number label
+            label = self._ui_font.render(str(i + 1), True, (255, 255, 255))
+            screen.blit(label, (sx + 2, sy + 2))
+
+        # Draw lines between selected stops
+        if len(self._route_selected_stops) >= 2:
+            points = [
+                (int((s.x + 0.5) * ts - cam_x), int((s.y + 0.5) * ts - cam_y))
+                for s in self._route_selected_stops
+            ]
+            pygame.draw.lines(screen, (100, 255, 150), False, points, 2)
+
+    def _demolish_mode(self,tile_pos):
+        tx, ty = tile_pos
+        tile = self.game._map.get_tile(tx, ty)
+        if tile is None:
+            return
+        
+        from src.core.stop import Stop
+
+        if tile.occupant and isinstance(tile.occupant, Stop):
+            can, result = self.game._game_state.can_demolish_stop(tx, ty)
+
+            if can:
+                result = self.game._game_state.demolish_stop(tx, ty)
+            self.game._window.show_feedback_label(
+                result.value.replace("_", " ").capitalize()
+            )
+            return
+        result = self.game._game_state.demolish_road(tx, ty)
+        if result != "success":
+            self.game._window.show_feedback_label(result)
+        else:
+            self.game._window.show_feedback_label("Road demolished", 1.0)
+        return

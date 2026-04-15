@@ -5,17 +5,16 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any
 
-from src.core.SpeedType import SpeedType
-from src.core.map import Map
+from src.core.speed_type import SpeedType
+from src.core.action_stop_result import ActionStopResult
+from src.core.map import Map, CityData, FacilityData
+from src.core.place_road_result import PlaceRoadResult
+from src.core.route import Route, validate_route
+from src.core.stop import Stop
 from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
-
-
-class PlaceRoadResult(Enum):
-    SUCCESS = "success"
-    TILE_OCCUPIED = "tile_occupied"
-    TERRAIN_TOO_STEEP = "terrain_too_steep"
-    INSUFFICIENT_FUNDS = "insufficient_funds"
+from src.core.vehicle_state import VehicleState
+from src.core.entities import IronOre, Passenger, Rice, Steel
 
 
 class GameState:
@@ -23,8 +22,19 @@ class GameState:
 
     INITIAL_CAPITAL = 100_000
     ROAD_CONSTRUCTION_COST = 100
+    STOP_CONSTRUCTION_COST = 200
     TERRAFORM_RAISE_COST = 100
     TERRAFORM_LOWER_COST = 100
+    VEHICLE_SELL_RATIO = 0.5  # sell back at 50% of purchase price
+    PRODUCTION_INTERVAL = 5.0   # seconds of game-time between production ticks
+    SUPPLY_RADIUS = 4            # Chebyshev distance for stop-to-facility proximity
+    DELIVERY_RATES = {
+        Passenger: 5,
+        Rice: 4,
+        IronOre: 3,
+        Steel: 8,
+    }
+    CITY_IDLE_GROWTH_FACTOR = 0.05
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
@@ -57,7 +67,10 @@ class GameState:
         self._terraform_lower_cost = terraform_lower_cost
         self._owned_vehicles = list(owned_vehicles or [])
         self._built_roads = list(built_roads or [])
+        self._routes: list[Route] = []
         self._demands = list(demands or [])
+        self._stops: list[Stop] = []
+        self._production_accumulator: float = 0.0
         self._running = running
         self._speed = SpeedType(speed)
         self._is_over = is_over
@@ -104,6 +117,14 @@ class GameState:
         return self._demands
 
     @property
+    def routes(self) -> list[Route]:
+        return self._routes
+
+    @property
+    def stops(self) -> list[Stop]:
+        return self._stops
+
+    @property
     def running(self) -> bool:
         return self._running
 
@@ -129,7 +150,7 @@ class GameState:
         self._speed = SpeedType(speed)
 
     def tick(self, delta_time: float) -> None:
-        """Advance the vehicle simulation by one frame."""
+        """Advance the simulation by one frame."""
         if not self._running or self._is_over or delta_time <= 0:
             return
 
@@ -138,7 +159,130 @@ class GameState:
             return
 
         for vehicle in self._owned_vehicles:
-            vehicle.travel(game_speed)
+            if vehicle._state != VehicleState.NORMAL:
+                continue
+            slope_factor = self._get_slope_factor(vehicle)
+            vehicle.travel(game_speed * slope_factor)
+            if getattr(vehicle, '_just_arrived', False):
+                self._handle_stop_arrival(vehicle)
+
+        self._production_accumulator += game_speed
+        while self._production_accumulator >= self.PRODUCTION_INTERVAL:
+            self._production_accumulator -= self.PRODUCTION_INTERVAL
+            self._tick_supply_demand()
+            self._tick_city_growth()
+
+    HILL_SLOWDOWN_FACTOR = 0.15  # 15% speed loss per height level uphill
+
+    def _get_slope_factor(self, vehicle) -> float:
+        """Return a speed multiplier (0..1] based on uphill slope."""
+        if self._map is None:
+            return 1.0
+        route = vehicle._route
+        if route is None or not route.stops:
+            return 1.0
+        next_stop = route.get_next_stop()
+        if next_stop is None:
+            return 1.0
+        vx, vy = vehicle._current_position
+        cur_tile = self._map.get_tile(int(vx), int(vy))
+        dst_tile = self._map.get_tile(int(next_stop.x), int(next_stop.y))
+        if cur_tile is None or dst_tile is None:
+            return 1.0
+        height_diff = dst_tile.height - cur_tile.height
+        if height_diff <= 0:
+            return 1.0  # downhill or flat — no penalty
+        return max(0.3, 1.0 - height_diff * self.HILL_SLOWDOWN_FACTOR)
+
+    # ── Stop management ──────────────────────────────────────────
+
+    def add_stop(self, stop: Stop) -> None:
+        """Register a stop so it participates in supply/demand accumulation."""
+        if stop not in self._stops:
+            self._stops.append(stop)
+
+    def remove_stop(self, stop: Stop) -> None:
+        """Unregister a stop."""
+        if stop in self._stops:
+            self._stops.remove(stop)
+
+    # ── Supply / demand simulation ────────────────────────────────
+
+    def _tick_supply_demand(self) -> None:
+        """One production cycle: facilities produce goods, cities generate passengers."""
+        for facility in self._map.facilities:
+            facility.produce()
+            self._push_facility_goods_to_stops(facility)
+
+        for city in self._map.cities:
+            passengers = city.generate_passengers()
+            if passengers > 0:
+                self._push_passengers_to_stops(city, passengers)
+
+    def _push_facility_goods_to_stops(self, facility: FacilityData) -> None:
+        nearby = self._get_nearby_stops_for_location(facility)
+        if not nearby:
+            return
+        for cargo_type, amount in list(facility.storage.items()):
+            if amount <= 0:
+                continue
+            per_stop = amount / len(nearby)
+            for stop in nearby:
+                stop.add_cargo(cargo_type, per_stop)
+            facility.storage[cargo_type] = 0.0
+
+    def _push_passengers_to_stops(self, city: CityData, passengers: float) -> None:
+        nearby = self._get_nearby_stops_for_location(city)
+        if not nearby:
+            return
+        per_stop = passengers / len(nearby)
+        for stop in nearby:
+            stop.add_cargo("passenger", per_stop)
+
+    def _tick_city_growth(self) -> None:
+        for city in self._map.cities:
+            city.apply_growth_cycle(
+                game_map=self._map,
+                idle_traffic=self.CITY_IDLE_GROWTH_FACTOR,
+            )
+
+    def _get_nearby_stops_for_location(self, location) -> list[Stop]:
+        location_tiles = tuple(self._iter_location_tiles(location))
+        if not location_tiles:
+            return []
+        return [
+            s for s in self._stops
+            if self._stop_is_near_tiles(
+                s.position[0],
+                s.position[1],
+                location_tiles,
+            )
+        ]
+
+    @classmethod
+    def _stop_is_near(
+        cls, sx: int, sy: int, fx: int, fy: int, rows: int, cols: int
+    ) -> bool:
+        for row in range(rows):
+            for col in range(cols):
+                if max(abs(sx - (fx + col)), abs(sy - (fy + row))) <= cls.SUPPLY_RADIUS:
+                    return True
+        return False
+
+    @classmethod
+    def _stop_is_near_tiles(
+        cls,
+        sx: int,
+        sy: int,
+        tiles: tuple[tuple[int, int], ...] | list[tuple[int, int]],
+    ) -> bool:
+        for tx, ty in tiles:
+            if max(abs(sx - tx), abs(sy - ty)) <= cls.SUPPLY_RADIUS:
+                return True
+        return False
+
+    def _iter_location_tiles(self, location):
+        yield from location.get_tiles()
 
     def spend(self, amount: int) -> bool:
         """Try to deduct money from the player's capital."""
@@ -175,6 +319,12 @@ class GameState:
             self._player_capital += self._terraform_lower_cost  # refund
             return "Cannot lower here"
         return "success"
+    
+    def is_road_used_in_route(self,x,y):
+        for route in self._routes:
+            if (x,y) in route._full_path:
+                return True
+        return False
 
     def demolish_road(self, x: int, y: int) -> str:
         """Remove a road from tile (x, y)."""
@@ -183,6 +333,8 @@ class GameState:
             return "Invalid tile"
         if not tile.has_road:
             return "No road here"
+        if self.is_road_used_in_route(x, y):
+            return "Road used by active route"
         tile.has_road = False
         self._built_roads = [r for r in self._built_roads if r != [x, y]]
         return "success"
@@ -202,6 +354,187 @@ class GameState:
         tile.has_road = True
         self._built_roads.append([x, y])
         return PlaceRoadResult.SUCCESS
+    
+    def place_stop(self, x: int, y: int) -> ActionStopResult:
+        can,ms = self._can_place_stop(x,y)
+        if not can:
+            return ms
+        if not self.spend(self.STOP_CONSTRUCTION_COST):
+            return ActionStopResult.INSUFFICIENT_FUNDS
+        
+        tile = self._map.get_tile(x,y)
+        stop = Stop(x,y,46,48)
+        target = self._find_stop_target(x, y)
+        if target is not None:
+            stop.set_neighbour_object(target)
+        tile.set_content(stop)
+        return ms
+    
+    def demolish_stop(self, x: int, y: int) -> ActionStopResult:
+        can,ms = self.can_demolish_stop(x,y)
+        if not can:
+            return ms
+        tile = self._map.get_tile(x,y)
+        tile.set_content(None)
+        return ms
+
+    # ── Vehicle purchase / sale ──────────────────────────────────
+
+    def purchase_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Buy a vehicle if the player can afford it.
+
+        The vehicle must already be instantiated (Bus or HeavyGoods).
+        Its price is read from ``vehicle._price``.
+        Returns (success, message).
+        """
+        price = vehicle._price
+        if self._player_capital < price:
+            return False, "Insufficient funds"
+        self._player_capital -= price
+        self._owned_vehicles.append(vehicle)
+        self._check_bankruptcy()
+        return True, "Vehicle purchased"
+
+    def sell_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Sell an idle vehicle for a partial refund.
+
+        Only vehicles in garage can be sold.
+        Returns (success, message).
+        """
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if vehicle._state != VehicleState.IN_GARAGE:
+            return False, "Vehicle must be idle to sell"
+        refund = int(vehicle._price * self.VEHICLE_SELL_RATIO)
+        self._owned_vehicles.remove(vehicle)
+        self._player_capital += refund
+        return True, f"Vehicle sold for ${refund}"
+
+    def earn(self, amount: int) -> None:
+        """Add income to the player's capital."""
+        self._player_capital += amount
+
+    def calculate_delivery_income(self, cargo, distance: float = 0.0) -> int:
+        """Calculate income for a delivered cargo payload.
+
+        Income scales with cargo amount, per-unit rate, and delivery distance.
+        """
+        if cargo is None:
+            return 0
+        base = cargo.amount * self.DELIVERY_RATES.get(type(cargo), 0)
+        distance_multiplier = 1.0 + distance * 0.1  # +10% per tile traveled
+        return int(base * distance_multiplier)
+
+    def process_delivery(self, stop: Stop, vehicle) -> int:
+        """Unload cargo at a stop and credit the resulting income."""
+        distance = getattr(vehicle, '_delivery_distance', 0.0)
+        self._ensure_stop_target(stop)
+        cargo = stop.unload_vehicle(vehicle)
+        if cargo is None:
+            return 0
+
+        income = self.calculate_delivery_income(cargo, distance)
+        self.earn(income)
+        return income
+
+    def _handle_stop_arrival(self, vehicle) -> None:
+        """Called when a vehicle arrives at a route stop — unload then load."""
+        route = getattr(vehicle, '_route', None)
+        if route is None:
+            return
+        current_stop = route.get_current_stop()
+        if current_stop is None:
+            return
+
+        # Unload cargo and earn revenue
+        if getattr(vehicle, '_cargo', None) is not None:
+            self.process_delivery(current_stop, vehicle)
+
+        # Load new cargo from the stop
+        current_stop.load_vehicle(vehicle)
+
+    # ── Route management ─────────────────────────────────────────
+
+    def create_route(self, stops: list[Stop]) -> tuple[Route | None, str]:
+        """Validate and create a new route from the given stops.
+
+        Returns (route, message). Route is None on failure.
+        """
+        ok, msg = validate_route(stops, self._map)
+        if not ok:
+            return None, msg
+        route = Route(stops, game_map=self._map, loop=True)
+        self._routes.append(route)
+        for stop in route.stops:
+            stop.add_route(route)
+        return route, "Route created"
+
+    def assign_vehicle_to_route(self, vehicle, route: Route) -> tuple[bool, str]:
+        """Assign an owned vehicle to a managed route.
+
+        The vehicle is placed at the first stop and begins traveling.
+        """
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if route not in self._routes:
+            return False, "Route not found"
+        if not route.stops:
+            return False, "Route has no stops"
+        vehicle._route = route
+        vehicle._state = VehicleState.NORMAL
+        first_stop = route.stops[0]
+        vehicle._current_position = (first_stop.x, first_stop.y)
+        route.current_index = 0
+        return True, "Vehicle assigned"
+
+    def unassign_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Remove a vehicle from its route and idle it."""
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if vehicle._route is None:
+            return False, "Vehicle has no route"
+        vehicle._route = None
+        vehicle._state = VehicleState.IN_GARAGE
+        vehicle._cargo = None
+        return True, "Vehicle unassigned"
+
+    def stop_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Pause a vehicle in transit (keeps route assignment)."""
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if vehicle._state != VehicleState.NORMAL:
+            return False, "Vehicle is not traveling"
+        vehicle._state = VehicleState.IN_GARAGE
+        return True, "Vehicle stopped"
+
+    def resume_vehicle(self, vehicle) -> tuple[bool, str]:
+        """Resume a stopped vehicle on its assigned route."""
+        if vehicle not in self._owned_vehicles:
+            return False, "Vehicle not owned"
+        if vehicle._route is None:
+            return False, "Vehicle has no route"
+        if vehicle._state != VehicleState.IN_GARAGE:
+            return False, "Vehicle is not idle"
+        vehicle._state = VehicleState.NORMAL
+        return True, "Vehicle resumed"
+
+    def delete_route(self, route: Route) -> None:
+        """Remove a route and idle all vehicles assigned to it."""
+        for vehicle in self._owned_vehicles:
+            if getattr(vehicle, '_route', None) is route:
+                vehicle._route = None
+                vehicle._state = VehicleState.IN_GARAGE
+                vehicle._cargo = None
+        for stop in route.stops:
+            stop.remove_route(route)
+        if route in self._routes:
+            self._routes.remove(route)
+
+    def get_route_by_id(self, route_id: int) -> Route | None:
+        for route in self._routes:
+            if route.id == route_id:
+                return route
+        return None
 
     def save_game_state(self, filepath: str) -> None:
         """Persist the current state to disk."""
@@ -247,6 +580,61 @@ class GameState:
         """End the game once the player's capital drops below zero."""
         if self._player_capital < 0:
             self._is_over = True
+
+    def can_demolish_stop(self, x: int, y: int) -> tuple[bool, ActionStopResult]:
+        tile = self._map.get_tile(x,y)
+        if tile is None:
+            return False, ActionStopResult.NO_TILE
+        stop = tile.occupant
+        if tile.occupant is None or not isinstance(stop,Stop):
+            return False, ActionStopResult.NO_STOP
+        if stop.is_part_of_route():
+            return False, ActionStopResult.CANT_REMOVE_IN_ROUTE
+        return True, ActionStopResult.SUCCESS
+    
+    def _can_place_stop(self, x: int, y: int) -> tuple[bool, ActionStopResult]:
+        tile = self._map.get_tile(x,y)
+
+        if tile is None:
+            return False, ActionStopResult.NO_TILE
+        if not tile.has_road:
+            return False, ActionStopResult.NO_ROAD
+        if tile.occupant is not None and not isinstance(tile.occupant, Plain):
+            return False, ActionStopResult.TILE_OCCUPIED
+        if not self._is_valid_stop_target(x, y):
+            return False, ActionStopResult.NOT_NEAR_CITY_OR_FACILITY
+        return True, ActionStopResult.SUCCESS
+    def _is_valid_stop_target(self, x: int, y: int) -> bool:
+        return self._find_stop_target(x, y) is not None
+
+    def _ensure_stop_target(self, stop: Stop):
+        target = stop.get_neighbour_object()
+        if target is None:
+            target = self._find_stop_target(stop.position[0], stop.position[1])
+            if target is not None:
+                stop.set_neighbour_object(target)
+        return target
+
+    def _find_stop_target(self, x: int, y: int):
+        for neighbor_tile in self._map.get_neighbors(x, y):
+            target = self._find_location_at_tile(neighbor_tile.x, neighbor_tile.y)
+            if target is not None:
+                return target
+        return None
+
+    def _find_location_at_tile(self, x: int, y: int):
+        for city in self._map.cities:
+            if self._location_contains_tile(city, x, y):
+                return city
+
+        for facility in self._map.facilities:
+            if self._location_contains_tile(facility, x, y):
+                return facility
+
+        return None
+
+    def _location_contains_tile(self, location, x: int, y: int) -> bool:
+        return location.contains_tile(x, y)
 
     @classmethod
     def _serialize_json_value(cls, value: Any) -> Any:

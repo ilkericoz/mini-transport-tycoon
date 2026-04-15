@@ -28,5 +28,13 @@
             "normal_text": "#FFFFFF",
             "text_shadow": "#505050"
         }
+    },
+    "selection_list":
+     {
+         "colours":
+         {
+             "dark_bg":"#002300",
+             "normal_border": "#A6D3BC"
+         }
     }
 }

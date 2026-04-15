@@ -1,8 +1,7 @@
-import os
 import pygame
 import pygame_gui
-from src.states.State import State
-from src.states.PlayState import PlayState
+from src.states.state import State
+from src.states.play_state import PlayState
 
 SAVE_DIR = "saves"
 
@@ -31,11 +30,8 @@ class MainMenuState(State):
                 exit()
 
     def _load_game(self) -> None:
-        filepath = os.path.join(SAVE_DIR, "savegame.json")
-        if not os.path.exists(filepath):
-            return
-        self.game.load_game(filepath)
-    
+        from src.states.load_game_state import LoadGameState
+        self.game.change_state(LoadGameState(self.game))
 
     def update(self, dt) -> None:
         self.manager.update(dt)

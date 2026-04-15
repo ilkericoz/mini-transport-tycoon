@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 import pygame
 
-from src.ui.Sprite import Sprite as SpriteSheet
+from src.ui.sprite import Sprite as SpriteSheet
 
 
 class SpriteManager:

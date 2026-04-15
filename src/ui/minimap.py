@@ -116,8 +116,9 @@ class Minimap:
 
     def _draw_locations(self, surface: pygame.Surface) -> None:
         for city in self._map.cities:
-            rect = pygame.Rect(city.x, city.y, max(1, city.cols), max(1, city.rows))
-            pygame.draw.rect(surface, self.CITY_COLOR, rect)
+            for x, y in city.get_tiles():
+                color = self.ROAD_COLOR if city.is_road(x, y) else self.CITY_COLOR
+                surface.set_at((x, y), color)
 
         for facility in self._map.facilities:
             rect = pygame.Rect(

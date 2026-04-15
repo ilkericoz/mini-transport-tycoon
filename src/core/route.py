@@ -1,0 +1,195 @@
+from __future__ import annotations
+
+from collections import deque
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from src.core.map import Map
+
+from src.core.stop import Stop
+
+
+class Route:
+    """A circular route connecting an ordered list of stops.
+
+    The route stores the stop sequence and the full tile-level path
+    (list of (x, y) waypoints along road tiles) between consecutive stops.
+    """
+
+    _next_id: int = 1
+
+    def __init__(self, stops: list[Stop], game_map: Map | None = None, loop: bool = True) -> None:
+        self.id: int = Route._next_id
+        Route._next_id += 1
+
+        self.stops: list[Stop] = list(stops)
+        self.loop: bool = loop
+        self.current_index: int = 0
+        self._path_segments: list[list[tuple[int, int]]] = []
+        self._full_path: list[tuple[int, int]] = []
+
+        if game_map is not None and len(self.stops) >= 2:
+            self._build_paths(game_map)
+
+    # ── path building ───────────────────────────────────────────
+
+    def _build_paths(self, game_map: Map) -> None:
+        """Compute road-tile paths between consecutive stops."""
+        self._path_segments = []
+        self._full_path = []
+
+        pairs = list(zip(self.stops, self.stops[1:]))
+        if self.loop and len(self.stops) >= 2:
+            pairs.append((self.stops[-1], self.stops[0]))
+
+        for src, dst in pairs:
+            segment = find_road_path(game_map, (src.x, src.y), (dst.x, dst.y))
+            self._path_segments.append(segment)
+            # Avoid duplicating the junction tile between segments
+            if self._full_path and segment:
+                self._full_path.extend(segment[1:])
+            else:
+                self._full_path.extend(segment)
+
+    def rebuild_paths(self, game_map: Map) -> None:
+        """Re-compute all path segments (call after map changes)."""
+        self._build_paths(game_map)
+
+    # ── stop traversal (used by Vehicle.travel) ──────────────────
+
+    def get_current_stop(self) -> Stop:
+        return self.stops[self.current_index]
+
+    def get_next_stop(self) -> Stop | None:
+        if self.current_index + 1 < len(self.stops):
+            return self.stops[self.current_index + 1]
+        return self.stops[0] if self.loop else None
+
+    def advance(self) -> None:
+        if self.current_index + 1 < len(self.stops):
+            self.current_index += 1
+        elif self.loop:
+            self.current_index = 0
+
+    # ── queries ─────────────────────────────────────────────────
+
+    @property
+    def path_segments(self) -> list[list[tuple[int, int]]]:
+        return self._path_segments
+
+    @property
+    def full_path(self) -> list[tuple[int, int]]:
+        return self._full_path
+
+    @property
+    def is_valid(self) -> bool:
+        """A route is valid when it has 2+ stops and all segments are connected."""
+        if len(self.stops) < 2:
+            return False
+        return all(len(seg) > 0 for seg in self._path_segments)
+
+    def add_stop(self, stop: Stop, game_map: Map) -> None:
+        self.stops.append(stop)
+        if len(self.stops) >= 2:
+            self._build_paths(game_map)
+
+    def remove_stop(self, index: int, game_map: Map) -> None:
+        if 0 <= index < len(self.stops):
+            self.stops.pop(index)
+            if len(self.stops) >= 2:
+                self._build_paths(game_map)
+            else:
+                self._path_segments = []
+                self._full_path = []
+
+    def __repr__(self) -> str:
+        stop_names = [f"({s.x},{s.y})" for s in self.stops]
+        return f"Route(id={self.id}, stops={stop_names}, valid={self.is_valid})"
+
+
+# ── pathfinding (BFS on road tiles) ────────────────────────────
+
+def find_road_path(
+    game_map: Map,
+    start: tuple[int, int],
+    goal: tuple[int, int],
+) -> list[tuple[int, int]]:
+    """BFS shortest path from *start* to *goal* along road tiles.
+
+    Stops sit on road tiles, so both start and goal must be road tiles
+    (or tiles with a stop occupant). Returns an empty list when no path
+    exists.
+    """
+    if start == goal:
+        return [start]
+
+    visited: set[tuple[int, int]] = {start}
+    parent: dict[tuple[int, int], tuple[int, int]] = {}
+    queue: deque[tuple[int, int]] = deque([start])
+
+    while queue:
+        cx, cy = queue.popleft()
+
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            nx, ny = cx + dx, cy + dy
+            if (nx, ny) in visited:
+                continue
+            tile = game_map.get_tile(nx, ny)
+            if tile is None:
+                continue
+            # Allow traversal on road tiles or tiles that host a stop
+            if not tile.has_road and not _is_stop_tile(tile):
+                continue
+
+            visited.add((nx, ny))
+            parent[(nx, ny)] = (cx, cy)
+
+            if (nx, ny) == goal:
+                return _reconstruct(parent, start, goal)
+
+            queue.append((nx, ny))
+
+    return []  # no path
+
+
+def _is_stop_tile(tile) -> bool:
+    """Check whether a tile's occupant is a Stop."""
+    from src.core.stop import Stop
+    return isinstance(tile.occupant, Stop)
+
+
+def _reconstruct(
+    parent: dict[tuple[int, int], tuple[int, int]],
+    start: tuple[int, int],
+    goal: tuple[int, int],
+) -> list[tuple[int, int]]:
+    path = [goal]
+    current = goal
+    while current != start:
+        current = parent[current]
+        path.append(current)
+    path.reverse()
+    return path
+
+
+# ── validation helper ──────────────────────────────────────────
+
+def validate_route(stops: list[Stop], game_map: Map) -> tuple[bool, str]:
+    """Check whether a set of stops can form a valid route.
+
+    Returns (ok, message).
+    """
+    if len(stops) < 2:
+        return False, "A route needs at least 2 stops"
+
+    for i, (a, b) in enumerate(zip(stops, stops[1:])):
+        path = find_road_path(game_map, (a.x, a.y), (b.x, b.y))
+        if not path:
+            return False, f"No road connection between stop {i+1} and stop {i+2}"
+
+    # Check loop closure
+    path = find_road_path(game_map, (stops[-1].x, stops[-1].y), (stops[0].x, stops[0].y))
+    if not path:
+        return False, "No road connection to close the loop"
+
+    return True, "OK"
