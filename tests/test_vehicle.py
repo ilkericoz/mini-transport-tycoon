@@ -4,21 +4,13 @@ from unittest.mock import patch, MagicMock
 import pytest
 
 from src.core.VehicleState import VehicleState
-
-
-def _make_mock_surface():
-    """Create a mock pygame Surface with proper return values."""
-    surf = MagicMock()
-    surf.get_size.return_value = (32, 32)
-    surf.convert_alpha.return_value = surf
-    surf.subsurface.return_value = surf
-    return surf
+from tests.helpers import make_mock_surface
 
 
 @patch("src.ui.Sprite.pygame.image.load")
 def _make_vehicle(_mock_load, **overrides):
     """Create a Vehicle with mocked sprite loading."""
-    _mock_load.return_value = _make_mock_surface()
+    _mock_load.return_value = make_mock_surface()
     from src.core.Vehicle import Vehicle
 
     defaults = dict(
@@ -131,7 +123,7 @@ class TestVehicle:
 
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestBus:
     def test_create_large_bus(self, _mock_load):
         from src.core.Bus import Bus
@@ -151,7 +143,7 @@ class TestBus:
         assert bus._price == BusType.SMALL.price
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestHeavyGoods:
     def test_create_steel_large(self, _mock_load):
         from src.core.HeavyGoods import HeavyGoods

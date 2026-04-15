@@ -8,14 +8,7 @@ from src.core.action_stop_result import ActionStopResult
 from src.core.game_state import GameState
 from src.core.map import CityData, FacilityData, Map
 from src.core.tile import Tile
-
-
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (32, 32)
-    surf.convert_alpha.return_value = surf
-    surf.subsurface.return_value = surf
-    return surf
+from tests.helpers import make_mock_surface
 
 
 def _make_map(width: int = 8, height: int = 8) -> Map:
@@ -35,7 +28,7 @@ def _add_horizontal_road(game_map: Map, y: int, start_x: int, end_x: int) -> Non
 def _make_stop(x: int, y: int):
     from src.core.Stop import Stop
 
-    with patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface()):
+    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
         return Stop(x, y, 32, 32)
 
 
@@ -73,7 +66,7 @@ class TestStops:
             ),
         ],
     )
-    @patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
     def test_place_stop_accepts_road_adjacent_to_city_or_facility(
         self, _mock_load, location_kind, target, stop_position
     ):

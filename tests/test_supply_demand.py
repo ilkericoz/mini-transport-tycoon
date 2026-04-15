@@ -7,6 +7,7 @@ import pytest
 from src.core.game_state import GameState
 from src.core.map import CityData, FacilityData, Map
 from src.core.tile import Tile
+from tests.helpers import make_mock_surface
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -21,18 +22,7 @@ def _make_map(width: int = 20, height: int = 20) -> Map:
     return game_map
 
 
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (256, 256)
-    surf.convert_alpha.return_value = surf
-    sub = MagicMock()
-    sub.get_height.return_value = 32
-    sub.get_width.return_value = 32
-    surf.subsurface.return_value = sub
-    return surf
-
-
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(x: int, y: int, _mock=None):
     from src.core.Stop import Stop
     return Stop(x, y, 32, 32)
@@ -41,7 +31,7 @@ def _make_stop(x: int, y: int, _mock=None):
 # ── Stop inventory ────────────────────────────────────────────────────────────
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestStopInventory:
     def _stop(self, x=5, y=5):
         from src.core.Stop import Stop
@@ -165,7 +155,7 @@ class TestCityPassengerGeneration:
 # ── GameState supply/demand integration ──────────────────────────────────────
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestGameStateSupplyDemand:
     def _make_state_with_farm_and_stop(self, _m):
         from src.core.Stop import Stop

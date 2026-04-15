@@ -7,17 +7,7 @@ import pytest
 from src.core.entities import Passenger, Rice
 from src.core.map import CityData, FacilityData
 from src.core.game_state import GameState
-
-
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (256, 256)
-    surf.convert_alpha.return_value = surf
-    sub = MagicMock()
-    sub.get_height.return_value = 32
-    sub.get_width.return_value = 32
-    surf.subsurface.return_value = sub
-    return surf
+from tests.helpers import make_mock_surface
 
 
 def _make_city(**overrides):
@@ -38,7 +28,7 @@ def _make_facility(**overrides):
     return FacilityData(**defaults)
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(_mock_load, **overrides):
     from src.core.Stop import Stop
 
@@ -47,7 +37,7 @@ def _make_stop(_mock_load, **overrides):
     return Stop(**defaults)
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_vehicle(_mock_load, **overrides):
     from src.core.Vehicle import Vehicle
 

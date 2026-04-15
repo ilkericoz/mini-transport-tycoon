@@ -8,24 +8,11 @@ from src.core.VehicleState import VehicleState
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
-
-
-# ── Helpers ──────────────────────────────────────────────────────────────────
-
-
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (256, 256)
-    surf.convert_alpha.return_value = surf
-    sub = MagicMock()
-    sub.get_height.return_value = 32
-    sub.get_width.return_value = 32
-    surf.subsurface.return_value = sub
-    return surf
+from tests.helpers import make_mock_surface
 
 
 def _make_vehicle(**overrides):
-    with patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface()):
+    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
         from src.core.Vehicle import Vehicle
         defaults = dict(
             speed=0.1, maintenance_cost=10, capacity=50, direction=0,
@@ -51,7 +38,7 @@ def _make_flat_map(width=20, height=20, tile_height=1.0):
     return game_map
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(x, y, _m=None):
     from src.core.Stop import Stop
     return Stop(x, y, 32, 32)
@@ -171,7 +158,7 @@ class TestHillSlowdown:
 
 
 class TestRenderVehicles:
-    @patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
     def test_render_vehicles_called_without_error(self, _mock):
         """Smoke test: render_vehicles runs without crashing."""
         from src.ui.map_renderer import MapRenderer
@@ -199,7 +186,7 @@ class TestRenderVehicles:
         # Vehicle is visible, so blit should be called
         assert surface.blit.called
 
-    @patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
     def test_garaged_vehicle_not_rendered(self, _mock):
         from src.ui.map_renderer import MapRenderer
         from src.ui.camera import Camera

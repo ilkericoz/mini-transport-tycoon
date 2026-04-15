@@ -6,14 +6,7 @@ from src.core.BusType import BusType
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
-
-
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (32, 32)
-    surf.convert_alpha.return_value = surf
-    surf.subsurface.return_value = surf
-    return surf
+from tests.helpers import make_mock_surface
 
 
 def _make_map(width: int = 8, height: int = 8) -> Map:
@@ -33,14 +26,14 @@ def _add_horizontal_road(game_map: Map, y: int, start_x: int, end_x: int) -> Non
 def _make_bus():
     from src.core.Bus import Bus
 
-    with patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface()):
+    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
         return Bus(direction=0, current_position=(0, 0), vehicle_type=BusType.SMALL)
 
 
 def _make_stop(x: int, y: int):
     from src.core.Stop import Stop
 
-    with patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface()):
+    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
         return Stop(x, y, 32, 32)
 
 

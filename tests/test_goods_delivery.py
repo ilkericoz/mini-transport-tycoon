@@ -9,24 +9,11 @@ from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
 from src.core.entities import Rice, IronOre, Steel, Passenger
-
-
-# ── Helpers ──────────────────────────────────────────────────────────────────
-
-
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (256, 256)
-    surf.convert_alpha.return_value = surf
-    sub = MagicMock()
-    sub.get_height.return_value = 32
-    sub.get_width.return_value = 32
-    surf.subsurface.return_value = sub
-    return surf
+from tests.helpers import make_mock_surface
 
 
 def _make_vehicle(**overrides):
-    with patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface()):
+    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
         from src.core.Vehicle import Vehicle
         defaults = dict(
             speed=0.1, maintenance_cost=10, capacity=50, direction=0,
@@ -170,7 +157,7 @@ class TestDeliveryIncome:
 # ── Full arrival flow in GameState.tick() ─────────────────────────────────────
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestStopArrivalFlow:
     def test_tick_calls_handle_on_arrival(self, _m):
         from src.core.Stop import Stop
@@ -257,7 +244,7 @@ class TestStopArrivalFlow:
 
 
 class TestProcessDelivery:
-    @patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
     def test_process_delivery_with_distance(self, _m):
         from src.core.Stop import Stop
         state = GameState(player_capital=1000)
@@ -276,7 +263,7 @@ class TestProcessDelivery:
         assert income == expected
         assert state.player_capital == 1060
 
-    @patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
     def test_process_delivery_empty_vehicle(self, _m):
         from src.core.Stop import Stop
         state = GameState(player_capital=1000)

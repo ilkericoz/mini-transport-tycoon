@@ -1,17 +1,10 @@
 """Tests for entity classes and TileContent hierarchy."""
 
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
 import pytest
 
 from src.core.entities import Entity, IronOre, Rice, Steel, Passenger
-
-
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (32, 32)
-    surf.convert_alpha.return_value = surf
-    surf.subsurface.return_value = surf
-    return surf
+from tests.helpers import make_mock_surface
 
 
 class TestEntity:
@@ -40,7 +33,7 @@ class TestEntity:
         assert isinstance(p, Entity)
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestTileContent:
     def test_stop_creation(self, _m):
         from src.core.Stop import Stop
