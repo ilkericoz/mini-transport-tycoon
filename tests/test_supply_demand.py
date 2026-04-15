@@ -22,7 +22,7 @@ def _make_map(width: int = 20, height: int = 20) -> Map:
     return game_map
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(x: int, y: int, _mock=None):
     from src.core.stop import Stop
     return Stop(x, y, 32, 32)
@@ -31,7 +31,7 @@ def _make_stop(x: int, y: int, _mock=None):
 # ── Stop inventory ────────────────────────────────────────────────────────────
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 class TestStopInventory:
     def _stop(self, x=5, y=5):
         from src.core.stop import Stop
@@ -155,7 +155,7 @@ class TestCityPassengerGeneration:
 # ── GameState supply/demand integration ──────────────────────────────────────
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 class TestGameStateSupplyDemand:
     def _make_state_with_farm_and_stop(self, _m):
         from src.core.stop import Stop

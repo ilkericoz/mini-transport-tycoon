@@ -12,7 +12,7 @@ from tests.helpers import make_mock_surface
 
 
 def _make_vehicle(**overrides):
-    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
         from src.core.vehicle import Vehicle
         defaults = dict(
             speed=0.1, maintenance_cost=10, capacity=50, direction=0,
@@ -39,7 +39,7 @@ def _make_flat_map(width=20, height=20):
     return game_map
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(x, y, _m=None):
     from src.core.stop import Stop
     return Stop(x, y, 32, 32)

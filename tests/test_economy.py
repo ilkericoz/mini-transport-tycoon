@@ -28,7 +28,7 @@ def _make_facility(**overrides):
     return FacilityData(**defaults)
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(_mock_load, **overrides):
     from src.core.stop import Stop
 
@@ -37,7 +37,7 @@ def _make_stop(_mock_load, **overrides):
     return Stop(**defaults)
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_vehicle(_mock_load, **overrides):
     from src.core.vehicle import Vehicle
 

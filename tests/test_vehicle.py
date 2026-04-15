@@ -7,7 +7,7 @@ from src.core.vehicle_state import VehicleState
 from tests.helpers import make_mock_surface
 
 
-@patch("src.ui.Sprite.pygame.image.load")
+@patch("src.ui.sprite.pygame.image.load")
 def _make_vehicle(_mock_load, **overrides):
     """Create a Vehicle with mocked sprite loading."""
     _mock_load.return_value = make_mock_surface()
@@ -123,7 +123,7 @@ class TestVehicle:
 
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 class TestBus:
     def test_create_large_bus(self, _mock_load):
         from src.core.bus import Bus
@@ -143,7 +143,7 @@ class TestBus:
         assert bus._price == BusType.SMALL.price
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 class TestHeavyGoods:
     def test_create_steel_large(self, _mock_load):
         from src.core.heavy_goods import HeavyGoods

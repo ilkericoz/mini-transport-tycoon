@@ -25,13 +25,13 @@ def _make_flat_map(width=20, height=20):
 
 
 def _make_bus(bus_type=BusType.SMALL):
-    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
         from src.core.bus import Bus
         return Bus(direction=0, current_position=(0, 0), vehicle_type=bus_type)
 
 
 def _make_truck(truck_type=HeavyGoodsType.RICE_SMALL):
-    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
         from src.core.heavy_goods import HeavyGoods
         return HeavyGoods(direction=0, current_position=(0, 0), vehicle_type=truck_type)
 

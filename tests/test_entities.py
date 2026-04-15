@@ -33,7 +33,7 @@ class TestEntity:
         assert isinstance(p, Entity)
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 class TestTileContent:
     def test_stop_creation(self, _m):
         from src.core.stop import Stop

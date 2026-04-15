@@ -26,14 +26,14 @@ def _add_horizontal_road(game_map: Map, y: int, start_x: int, end_x: int) -> Non
 def _make_bus():
     from src.core.bus import Bus
 
-    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
         return Bus(direction=0, current_position=(0, 0), vehicle_type=BusType.SMALL)
 
 
 def _make_stop(x: int, y: int):
     from src.core.stop import Stop
 
-    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
         return Stop(x, y, 32, 32)
 
 

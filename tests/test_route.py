@@ -6,7 +6,7 @@ from src.core.route import Route
 from tests.helpers import make_mock_surface
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(_mock_load, x=0, y=0):
     from src.core.stop import Stop
     return Stop(x, y, 32, 32)

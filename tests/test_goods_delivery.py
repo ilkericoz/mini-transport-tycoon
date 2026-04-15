@@ -13,7 +13,7 @@ from tests.helpers import make_mock_surface
 
 
 def _make_vehicle(**overrides):
-    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
         from src.core.vehicle import Vehicle
         defaults = dict(
             speed=0.1, maintenance_cost=10, capacity=50, direction=0,
@@ -157,7 +157,7 @@ class TestDeliveryIncome:
 # ── Full arrival flow in GameState.tick() ─────────────────────────────────────
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 class TestStopArrivalFlow:
     def test_tick_calls_handle_on_arrival(self, _m):
         from src.core.stop import Stop
@@ -244,7 +244,7 @@ class TestStopArrivalFlow:
 
 
 class TestProcessDelivery:
-    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+    @patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
     def test_process_delivery_with_distance(self, _m):
         from src.core.stop import Stop
         state = GameState(player_capital=1000)
@@ -263,7 +263,7 @@ class TestProcessDelivery:
         assert income == expected
         assert state.player_capital == 1060
 
-    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+    @patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
     def test_process_delivery_empty_vehicle(self, _m):
         from src.core.stop import Stop
         state = GameState(player_capital=1000)

@@ -28,7 +28,7 @@ def _add_horizontal_road(game_map: Map, y: int, start_x: int, end_x: int) -> Non
 def _make_stop(x: int, y: int):
     from src.core.stop import Stop
 
-    with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
         return Stop(x, y, 32, 32)
 
 
@@ -66,7 +66,7 @@ class TestStops:
             ),
         ],
     )
-    @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
+    @patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
     def test_place_stop_accepts_road_adjacent_to_city_or_facility(
         self, _mock_load, location_kind, target, stop_position
     ):
