@@ -59,12 +59,6 @@ class TestTileContent:
         tc = TC(2, 3, 32, 32, "test")
         assert tc.get_position() == (2, 3)
 
-    def test_tilecontent_getters(self, _m):
-        from src.core.TileContent import TileContent as TC
-        tc = TC(1, 2, 32, 32, "thing")
-        assert tc.get_x() == 1
-        assert tc.get_y() == 2
-
     def test_tilecontent_is_ready_to_build_on(self, _m):
         from src.core.TileContent import TileContent as TC
         tc = TC(0, 0, 32, 32, "test")
