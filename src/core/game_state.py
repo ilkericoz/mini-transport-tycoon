@@ -5,15 +5,15 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any
 
-from src.core.SpeedType import SpeedType
+from src.core.speed_type import SpeedType
 from src.core.action_stop_result import ActionStopResult
 from src.core.map import Map, CityData, FacilityData
 from src.core.place_road_result import PlaceRoadResult
-from src.core.Route import Route, validate_route
-from src.core.Stop import Stop
+from src.core.route import Route, validate_route
+from src.core.stop import Stop
 from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
-from src.core.VehicleState import VehicleState
+from src.core.vehicle_state import VehicleState
 from src.core.entities import IronOre, Passenger, Rice, Steel
 
 

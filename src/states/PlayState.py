@@ -340,7 +340,7 @@ class PlayState(State):
 
     def _route_build_click(self, tile_pos: tuple[int, int]) -> None:
         """Add or remove a stop at tile_pos from the route being built."""
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
 
         tx, ty = tile_pos
         tile = self.game._map.get_tile(tx, ty)
@@ -402,8 +402,8 @@ class PlayState(State):
 
     def _buy_vehicle(self, vtype, category: str) -> None:
         """Purchase a vehicle of the given type."""
-        from src.core.Bus import Bus
-        from src.core.HeavyGoods import HeavyGoods
+        from src.core.bus import Bus
+        from src.core.heavy_goods import HeavyGoods
 
         if category == "Bus":
             vehicle = Bus(direction=0, current_position=(0, 0), vehicle_type=vtype)
@@ -463,7 +463,7 @@ class PlayState(State):
         if tile is None:
             return
         
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
 
         if tile.occupant and isinstance(tile.occupant, Stop):
             can, result = self.game._game_state.can_demolish_stop(tx, ty)

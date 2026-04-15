@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.core.VehicleState import VehicleState
+from src.core.vehicle_state import VehicleState
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
@@ -14,7 +14,7 @@ from tests.helpers import make_mock_surface
 
 def _make_vehicle(**overrides):
     with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
-        from src.core.Vehicle import Vehicle
+        from src.core.vehicle import Vehicle
         defaults = dict(
             speed=0.1, maintenance_cost=10, capacity=50, direction=0,
             gasoline_liters=100, gasoline_capacity=100, price=1000, age=0,
@@ -160,7 +160,7 @@ class TestDeliveryIncome:
 @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestStopArrivalFlow:
     def test_tick_calls_handle_on_arrival(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         game_map = _make_flat_map()
         state = GameState(game_map=game_map)
 
@@ -194,7 +194,7 @@ class TestStopArrivalFlow:
         assert state.player_capital > initial_capital
 
     def test_tick_loads_cargo_after_unload(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         game_map = _make_flat_map()
         state = GameState(game_map=game_map)
 
@@ -246,7 +246,7 @@ class TestStopArrivalFlow:
 class TestProcessDelivery:
     @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
     def test_process_delivery_with_distance(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         state = GameState(player_capital=1000)
 
         stop = Stop(0, 0, 32, 32)
@@ -265,7 +265,7 @@ class TestProcessDelivery:
 
     @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
     def test_process_delivery_empty_vehicle(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         state = GameState(player_capital=1000)
 
         stop = Stop(0, 0, 32, 32)

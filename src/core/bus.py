@@ -1,5 +1,5 @@
-from src.core.BusType import BusType
-from src.core.Vehicle import Vehicle
+from src.core.bus_type import BusType
+from src.core.vehicle import Vehicle
 
 
 class Bus(Vehicle):

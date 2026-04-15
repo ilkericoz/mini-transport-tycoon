@@ -2,7 +2,7 @@
 
 import sqlite3
 
-from src.core.SpeedType import SpeedType
+from src.core.speed_type import SpeedType
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile

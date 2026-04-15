@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from src.core.Route import Route
+from src.core.route import Route
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
@@ -25,7 +25,7 @@ def _add_horizontal_road(game_map: Map, y: int, start_x: int, end_x: int) -> Non
 
 
 def _make_stop(x: int, y: int):
-    from src.core.Stop import Stop
+    from src.core.stop import Stop
 
     with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
         return Stop(x, y, 32, 32)

@@ -3,7 +3,7 @@
 from unittest.mock import patch, MagicMock
 import pytest
 
-from src.core.VehicleState import VehicleState
+from src.core.vehicle_state import VehicleState
 from tests.helpers import make_mock_surface
 
 
@@ -11,7 +11,7 @@ from tests.helpers import make_mock_surface
 def _make_vehicle(_mock_load, **overrides):
     """Create a Vehicle with mocked sprite loading."""
     _mock_load.return_value = make_mock_surface()
-    from src.core.Vehicle import Vehicle
+    from src.core.vehicle import Vehicle
 
     defaults = dict(
         speed=0.1,
@@ -126,8 +126,8 @@ class TestVehicle:
 @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestBus:
     def test_create_large_bus(self, _mock_load):
-        from src.core.Bus import Bus
-        from src.core.BusType import BusType
+        from src.core.bus import Bus
+        from src.core.bus_type import BusType
 
         bus = Bus(direction=0, current_position=(1, 2), vehicle_type=BusType.LARGE)
         assert bus._speed == BusType.LARGE.speed
@@ -135,8 +135,8 @@ class TestBus:
         assert bus._price == BusType.LARGE.price
 
     def test_create_small_bus(self, _mock_load):
-        from src.core.Bus import Bus
-        from src.core.BusType import BusType
+        from src.core.bus import Bus
+        from src.core.bus_type import BusType
 
         bus = Bus(direction=0, current_position=(0, 0), vehicle_type=BusType.SMALL)
         assert bus._speed == BusType.SMALL.speed
@@ -146,16 +146,16 @@ class TestBus:
 @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestHeavyGoods:
     def test_create_steel_large(self, _mock_load):
-        from src.core.HeavyGoods import HeavyGoods
-        from src.core.HeavyGoodsType import HeavyGoodsType
+        from src.core.heavy_goods import HeavyGoods
+        from src.core.heavy_goods_type import HeavyGoodsType
 
         truck = HeavyGoods(direction=0, current_position=(0, 0), vehicle_type=HeavyGoodsType.STEEL_LARGE)
         assert truck._speed == HeavyGoodsType.STEEL_LARGE.speed
         assert truck._capacity == HeavyGoodsType.STEEL_LARGE.capacity
 
     def test_create_rice_small(self, _mock_load):
-        from src.core.HeavyGoods import HeavyGoods
-        from src.core.HeavyGoodsType import HeavyGoodsType
+        from src.core.heavy_goods import HeavyGoods
+        from src.core.heavy_goods_type import HeavyGoodsType
 
         truck = HeavyGoods(direction=0, current_position=(0, 0), vehicle_type=HeavyGoodsType.RICE_SMALL)
         assert truck._price == HeavyGoodsType.RICE_SMALL.price

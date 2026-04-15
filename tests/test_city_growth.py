@@ -40,7 +40,7 @@ def _perimeter_tiles(city):
 
 @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 def _fill_perimeter_with_stops(_mock_load, game_map, city):
-    from src.core.Stop import Stop
+    from src.core.stop import Stop
 
     for x, y in _perimeter_tiles(city):
         game_map.get_tile(x, y).set_content(Stop(x, y, 32, 32))

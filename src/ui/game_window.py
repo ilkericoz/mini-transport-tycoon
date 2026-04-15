@@ -13,7 +13,7 @@ from src.ui.minimap import Minimap
 from src.ui.sprite_manager import SpriteManager
 from src.ui.game_mode import GameMode
 from src.core.game_state import GameState
-from src.core.SpeedType import SpeedType
+from src.core.speed_type import SpeedType
 
 class GameWindow:
     """

@@ -1,4 +1,4 @@
-from src.core.TileContent import TileContent
+from src.core.tile_content import TileContent
 
 class Stop(TileContent):
     def __init__(self,x,y,frame_height,frame_width):

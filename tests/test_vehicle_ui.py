@@ -4,9 +4,9 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.core.BusType import BusType
-from src.core.HeavyGoodsType import HeavyGoodsType
-from src.core.VehicleState import VehicleState
+from src.core.bus_type import BusType
+from src.core.heavy_goods_type import HeavyGoodsType
+from src.core.vehicle_state import VehicleState
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
@@ -26,13 +26,13 @@ def _make_flat_map(width=20, height=20):
 
 def _make_bus(bus_type=BusType.SMALL):
     with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
-        from src.core.Bus import Bus
+        from src.core.bus import Bus
         return Bus(direction=0, current_position=(0, 0), vehicle_type=bus_type)
 
 
 def _make_truck(truck_type=HeavyGoodsType.RICE_SMALL):
     with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
-        from src.core.HeavyGoods import HeavyGoods
+        from src.core.heavy_goods import HeavyGoods
         return HeavyGoods(direction=0, current_position=(0, 0), vehicle_type=truck_type)
 
 

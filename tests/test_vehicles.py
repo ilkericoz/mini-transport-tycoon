@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-from src.core.BusType import BusType
+from src.core.bus_type import BusType
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
@@ -24,14 +24,14 @@ def _add_horizontal_road(game_map: Map, y: int, start_x: int, end_x: int) -> Non
 
 
 def _make_bus():
-    from src.core.Bus import Bus
+    from src.core.bus import Bus
 
     with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
         return Bus(direction=0, current_position=(0, 0), vehicle_type=BusType.SMALL)
 
 
 def _make_stop(x: int, y: int):
-    from src.core.Stop import Stop
+    from src.core.stop import Stop
 
     with patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface()):
         return Stop(x, y, 32, 32)

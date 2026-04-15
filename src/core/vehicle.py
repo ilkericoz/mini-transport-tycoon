@@ -1,5 +1,5 @@
-from src.core.VehicleState import VehicleState as vs
-from src.core.Route import Route
+from src.core.vehicle_state import VehicleState as vs
+from src.core.route import Route
 from src.ui.Sprite import Sprite
 
 class Vehicle():

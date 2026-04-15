@@ -197,7 +197,7 @@ class MapRenderer:
         vehicles,
     ) -> None:
         """Draw owned vehicles at their interpolated map positions."""
-        from src.core.VehicleState import VehicleState
+        from src.core.vehicle_state import VehicleState
 
         ts = self.TILE_SIZE
         cam_x, cam_y = camera.get_offset()

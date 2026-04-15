@@ -1,5 +1,5 @@
-from src.core.HeavyGoodsType import HeavyGoodsType
-from src.core.Vehicle import Vehicle
+from src.core.heavy_goods_type import HeavyGoodsType
+from src.core.vehicle import Vehicle
 
 
 class HeavyGoods(Vehicle):

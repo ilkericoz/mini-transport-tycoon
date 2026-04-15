@@ -36,24 +36,24 @@ class TestEntity:
 @patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 class TestTileContent:
     def test_stop_creation(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         s = Stop(3, 7, 32, 32)
         assert s.x == 3
         assert s.y == 7
         assert s.name == "stop"
 
     def test_stop_position(self, _m):
-        from src.core.Stop import Stop
+        from src.core.stop import Stop
         s = Stop(5, 10, 32, 32)
         assert s.position == (5, 10)
 
     def test_tilecontent_get_position(self, _m):
-        from src.core.TileContent import TileContent as TC
+        from src.core.tile_content import TileContent as TC
         tc = TC(2, 3, 32, 32, "test")
         assert tc.get_position() == (2, 3)
 
     def test_tilecontent_is_ready_to_build_on(self, _m):
-        from src.core.TileContent import TileContent as TC
+        from src.core.tile_content import TileContent as TC
         tc = TC(0, 0, 32, 32, "test")
         assert tc.is_ready_to_build_on() is False
 
