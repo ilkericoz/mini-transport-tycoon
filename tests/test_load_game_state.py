@@ -146,7 +146,7 @@ def test_back_button_returns_to_main_menu(monkeypatch, tmp_path):
         def __init__(self, game) -> None:
             self.game = game
 
-    monkeypatch.setattr("src.states.MainMenuState.MainMenuState", FakeMainMenuState)
+    monkeypatch.setattr("src.states.main_menu_state.MainMenuState", FakeMainMenuState)
 
     load_state.handle_event(
         pygame.event.Event(

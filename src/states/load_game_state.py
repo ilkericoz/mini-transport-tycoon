@@ -10,7 +10,7 @@ from src.infra.save_slots import (
     format_save_slot_label,
     list_save_slots,
 )
-from src.states.State import State
+from src.states.state import State
 
 
 class LoadGameState(State):
@@ -47,7 +47,7 @@ class LoadGameState(State):
 
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
             if event.ui_element == self.back_button:
-                from src.states.MainMenuState import MainMenuState
+                from src.states.main_menu_state import MainMenuState
 
                 self.game.change_state(MainMenuState(self.game))
             elif event.ui_element == self.load_button:

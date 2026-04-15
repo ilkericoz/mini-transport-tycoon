@@ -16,7 +16,7 @@ from src.infra.save_slots import (
     format_save_slot_label,
     list_save_slots,
 )
-from src.states.State import State
+from src.states.state import State
 
 
 class PauseState(State):

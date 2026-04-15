@@ -3,7 +3,7 @@ import pygame_gui
 from src.core.place_road_result import PlaceRoadResult
 from src.ui.map_renderer import MapRenderer
 from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
-from src.states.State import State
+from src.states.state import State
 from src.ui.game_mode import GameMode
 
 
@@ -50,7 +50,7 @@ class PlayState(State):
                 self._route_selected_stops.clear()
                 self.game._window.show_feedback_label("Route cancelled")
                 return
-            from src.states.PauseState import PauseState
+            from src.states.pause_state import PauseState
             self.game._game_state.pause()
             self.game.change_state(PauseState(self.game, self))
             return
@@ -149,7 +149,7 @@ class PlayState(State):
             self._fleet_dirty = False
 
         if self.game._game_state.is_over:
-            from src.states.GameOverState import GameOverState
+            from src.states.game_over_state import GameOverState
             self.game.change_state(GameOverState(self.game))
 
     def render(self, screen) -> None:

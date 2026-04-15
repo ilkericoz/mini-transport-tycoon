@@ -9,7 +9,7 @@ from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.terrain import Terrain
 from src.ui.game_window import GameWindow
-from src.states.MainMenuState import MainMenuState
+from src.states.main_menu_state import MainMenuState
 
 class Game:
     """Top-level game controller."""
@@ -58,7 +58,7 @@ class Game:
 
     def load_game(self, filepath: str) -> None:
         """Load a saved game and transition to PlayState."""
-        from src.states.PlayState import PlayState
+        from src.states.play_state import PlayState
         self._game_state = GameState.load_game_state(filepath)
         self._map = self._game_state.game_map
         self._terrain = Terrain(self._map)
