@@ -8,7 +8,7 @@ import pygame
 
 from src.core.game_state import GameState
 from src.infra.save_slots import NO_SAVES_MESSAGE, format_save_slot_label, list_save_slots
-from src.states import PauseState as pause_state_module
+from src.states import pause_state as pause_state_module
 
 
 class DummyManager:

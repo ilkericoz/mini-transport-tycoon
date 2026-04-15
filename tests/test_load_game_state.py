@@ -6,7 +6,7 @@ import pygame
 
 from src.core.game_state import GameState
 from src.infra.save_slots import NO_SAVES_MESSAGE, format_save_slot_label, list_save_slots
-from src.states import LoadGameState as load_game_state_module
+from src.states import load_game_state as load_game_state_module
 
 
 class DummyManager:
