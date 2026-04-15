@@ -8,20 +8,7 @@ from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
 from src.ui.game_mode import GameMode
-
-
-# ── Helpers ──────────────────────────────────────────────────────────────────
-
-
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (256, 256)
-    surf.convert_alpha.return_value = surf
-    sub = MagicMock()
-    sub.get_height.return_value = 32
-    sub.get_width.return_value = 32
-    surf.subsurface.return_value = sub
-    return surf
+from tests.helpers import make_mock_surface
 
 
 def _make_flat_map(width=20, height=20):
@@ -37,7 +24,7 @@ def _make_flat_map(width=20, height=20):
     return game_map
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(x, y, _m=None):
     from src.core.Stop import Stop
     return Stop(x, y, 32, 32)

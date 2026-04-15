@@ -102,6 +102,7 @@ class MapGenerator:
         self._seed = seed if seed is not None else random.randint(0, 2**31)
         self._width = width
         self._height = height
+        self._placed_rects: list[tuple[int, int, int, int]] = []
         self._noise = _PerlinNoise(self._seed)
 
     @property
@@ -188,7 +189,7 @@ class MapGenerator:
         from src.core.map import FacilityData
 
         rng = random.Random(self._seed + 2)
-        placed = getattr(self, "_placed_rects", [])
+        placed = self._placed_rects
 
         for i in range(self.NUM_FACILITIES):
             ftype = self._FACILITY_TYPES[i % len(self._FACILITY_TYPES)]

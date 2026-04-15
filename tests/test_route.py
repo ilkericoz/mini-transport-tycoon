@@ -3,17 +3,10 @@
 from unittest.mock import patch, MagicMock
 
 from src.core.Route import Route
+from tests.helpers import make_mock_surface
 
 
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (32, 32)
-    surf.convert_alpha.return_value = surf
-    surf.subsurface.return_value = surf
-    return surf
-
-
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 def _make_stop(_mock_load, x=0, y=0):
     from src.core.Stop import Stop
     return Stop(x, y, 32, 32)

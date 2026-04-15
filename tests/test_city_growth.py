@@ -6,17 +6,7 @@ from src.core.entities import Rice
 from src.core.game_state import GameState
 from src.core.map import Map, CityData
 from src.core.tile import Tile
-
-
-def _make_mock_surface():
-    surf = MagicMock()
-    surf.get_size.return_value = (256, 256)
-    surf.convert_alpha.return_value = surf
-    sub = MagicMock()
-    sub.get_height.return_value = 32
-    sub.get_width.return_value = 32
-    surf.subsurface.return_value = sub
-    return surf
+from tests.helpers import make_mock_surface
 
 
 def _make_map(width=7, height=7):
@@ -48,7 +38,7 @@ def _perimeter_tiles(city):
     return sorted(perimeter)
 
 
-@patch("src.ui.Sprite.pygame.image.load", return_value=_make_mock_surface())
+@patch("src.ui.Sprite.pygame.image.load", return_value=make_mock_surface())
 def _fill_perimeter_with_stops(_mock_load, game_map, city):
     from src.core.Stop import Stop
 

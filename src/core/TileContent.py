@@ -10,8 +10,3 @@ class TileContent(BaseTileContent):
     
     def is_ready_to_build_on(self):
         return False
-    
-    def get_x(self):
-        return self._x
-    def get_y(self):
-        return self._y
