@@ -19,7 +19,7 @@ class Vehicle():
         self._price = price
         self._age = age
         self._name = name
-        self._sprite = Sprite(f'assets/images/{name}.png',sprite_size[0],sprite_size[1])
+        self._sprite = Sprite(f'game/assets/images/{name}.png',sprite_size[0],sprite_size[1])
         self._current_position = current_position
         self._maintenance_interval = maintenance_interval
         self._state = state
@@ -27,6 +27,7 @@ class Vehicle():
         self._maintenance_level = maintenance_level
         self._just_arrived = False
         self._delivery_distance = 0.0
+        self._sprite_col = 0  # 0=down, 1=up, 2=left, 3=right
 
     def travel(self,game_speed=1) -> bool:
         self._just_arrived = False
@@ -48,6 +49,11 @@ class Vehicle():
             self._gasoline_liters = self._gasoline_capacity
             self._just_arrived = True
             return True
+        # Update facing direction based on movement
+        if abs(dx) > abs(dy):
+            self._sprite_col = 3 if dx > 0 else 2  # right or left
+        else:
+            self._sprite_col = 0 if dy > 0 else 1  # down or up
         length = max((dx**2 +dy**2)**0.5,1)
         step_x = self._speed *game_speed * (dx / length)
         step_y = self._speed*game_speed * (dy /length)
