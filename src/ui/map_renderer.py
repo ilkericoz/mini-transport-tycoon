@@ -62,6 +62,11 @@ class MapRenderer:
     CITY_LABEL_COLOR = (255, 255, 255)
     CITY_LABEL_BG = (40, 40, 60, 180)
     FACILITY_LABEL_COLOR = (255, 220, 150)
+    FACILITY_LABEL_COLORS: dict[str, tuple[int, int, int]] = {
+        "farm": (150, 230, 120),
+        "mine": (220, 180, 130),
+        "steel_mill": (200, 200, 220),
+    }
 
     # Fallback colors when sprites are missing
     CITY_COLOR = (180, 80, 80)        # reddish for cities
@@ -536,7 +541,10 @@ class MapRenderer:
             # Label above
             font = self._get_label_font()
             display_name = fac.facility_type.replace("_", " ").title()
-            label = font.render(display_name, True, self.FACILITY_LABEL_COLOR)
+            label_color = self.FACILITY_LABEL_COLORS.get(
+                fac.facility_type, self.FACILITY_LABEL_COLOR
+            )
+            label = font.render(display_name, True, label_color)
             lx = sx + (w - label.get_width()) // 2
             ly = sy - label.get_height() - 2
             bg = pygame.Surface(
