@@ -172,9 +172,10 @@ class FleetPanel:
             y_offset += self.ROW_HEIGHT + self.PADDING
 
     def _build_vehicle_row(self, vehicle, y_offset: int) -> dict:
-        state_str = vehicle._state.name
+        display_name = vehicle._name.replace("_", " ").title()
+        state_str = vehicle._state.name.replace("_", " ").title()
         route_str = f"Route #{vehicle._route.id}" if vehicle._route else "No route"
-        label_text = f"{vehicle._name}  [{state_str}]  {route_str}"
+        label_text = f"{display_name}  [{state_str}]  {route_str}"
 
         pygame_gui.elements.UILabel(
             relative_rect=pygame.Rect(self.PADDING, y_offset, self.PANEL_WIDTH - 200, 20),
