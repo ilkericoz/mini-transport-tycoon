@@ -79,7 +79,7 @@ class PlayState(State):
 
         mode = self.game._window.mode
         if event.type == pygame.MOUSEMOTION:
-            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE,GameMode.ROUTE_BUILD):
+            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE,GameMode.ROUTE_BUILD,GameMode.DEMOLISH):
                 self._hover_tile = self.game._window.screen_to_tile(event.pos)
                 if self._is_dragging and self._drag_start:
                     self._update_drag_path()
@@ -210,10 +210,20 @@ class PlayState(State):
             cam_x, cam_y = self.game._window._camera.get_offset()
             tile_x, tile_y = self._hover_tile
 
+            self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
+
+        elif mode == GameMode.DEMOLISH and self._hover_tile:
+            ts = MapRenderer.TILE_SIZE
+            cam_x, cam_y = self.game._window._camera.get_offset()
+            tile_x, tile_y = self._hover_tile
             sx = int(tile_x * ts - cam_x)
             sy = int(tile_y * ts - cam_y)
-
-            self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
+            tile = self.game._map.get_tile(tile_x, tile_y)
+            if tile and (tile.has_road or (tile.occupant and tile.occupant.name == "stop")):
+                hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
+                hover_surf.fill((255, 60, 60, 80))
+                pygame.draw.rect(hover_surf, (255, 100, 100, 200), hover_surf.get_rect(), 2)
+                screen.blit(hover_surf, (sx, sy))
 
         #show cost of building/terraforming
         if self._hover_tile:
@@ -240,6 +250,12 @@ class PlayState(State):
                 text = f"+ ${raise_cost} | - ${lower_cost}"
 
                 if self.game._game_state.player_capital < min(raise_cost, lower_cost):
+                    color = (255, 80, 80)
+
+            elif mode == GameMode.STOP_PLACE:
+                cost = self.game._game_state.STOP_CONSTRUCTION_COST
+                text = f"Stop ${cost}"
+                if self.game._game_state.player_capital < cost:
                     color = (255, 80, 80)
 
             if text:
