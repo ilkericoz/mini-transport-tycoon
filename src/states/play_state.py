@@ -508,6 +508,17 @@ class PlayState(State):
                 label = self._ui_font.render(str(si + 1), True, (30, 30, 40))
                 screen.blit(label, (sx - label.get_width() // 2, sy - label.get_height() // 2))
 
+            # Route ID label near first stop
+            if route.stops:
+                first = route.stops[0]
+                rx = int((first.x + 0.5) * ts - cam_x)
+                ry = int((first.y + 0.5) * ts - cam_y) - 16
+                id_label = self._ui_font.render(f"R{route.id}", True, color)
+                bg = pygame.Surface((id_label.get_width() + 4, id_label.get_height() + 2), pygame.SRCALPHA)
+                bg.fill((30, 30, 40, 180))
+                screen.blit(bg, (rx - 2, ry - 1))
+                screen.blit(id_label, (rx, ry))
+
     def _render_route_build_selection(self, screen: pygame.Surface) -> None:
         """Highlight stops selected for the route being built."""
         ts = MapRenderer.TILE_SIZE
