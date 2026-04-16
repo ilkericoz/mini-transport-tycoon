@@ -210,6 +210,39 @@ class MapRenderer:
     }
     CARGO_DEFAULT_COLOR = (200, 200, 200)
 
+    def render_stop_cargo(
+        self,
+        surface: pygame.Surface,
+        camera: Camera,
+        stops,
+    ) -> None:
+        """Draw a small badge on stops that have cargo or passengers waiting."""
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+        sw, sh = surface.get_size()
+        font = self._get_label_font()
+
+        for stop in stops:
+            total = sum(v for v in stop.inventory.values() if v > 0)
+            if total < 1:
+                continue
+
+            sx = int(stop.x * ts - cam_x)
+            sy = int(stop.y * ts - cam_y)
+
+            if sx + ts < 0 or sy + ts < 0 or sx > sw or sy > sh:
+                continue
+
+            badge_w = 18
+            badge_h = 14
+            bx = sx + ts - badge_w - 2
+            by = sy + 2
+            pygame.draw.rect(surface, (30, 30, 40), (bx, by, badge_w, badge_h))
+            pygame.draw.rect(surface, (255, 220, 80), (bx, by, badge_w, badge_h), 1)
+
+            text = font.render(str(int(total)), True, (255, 220, 80))
+            surface.blit(text, (bx + (badge_w - text.get_width()) // 2, by))
+
     def render_vehicles(
         self,
         surface: pygame.Surface,
