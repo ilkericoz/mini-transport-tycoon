@@ -4,6 +4,7 @@ from src.core.place_road_result import PlaceRoadResult
 from src.ui.map_renderer import MapRenderer
 from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
 from src.ui.inspect_panel import InspectPanel
+from src.ui.finances_panel import FinancesPanel
 from src.states.state import State
 from src.ui.game_mode import GameMode
 
@@ -32,9 +33,16 @@ class PlayState(State):
         self._fleet_panel = FleetPanel(ui_mgr, (screen_w, screen_h))
         self._fleet_dirty = True
         self._inspect_panel = InspectPanel(ui_mgr)
+        self._finances_panel = FinancesPanel(ui_mgr, (screen_w, screen_h))
+        self._finances_dirty = False
 
         # Panel toggle buttons in the top-right
         btn_w, btn_h = 80, 30
+        self._finances_btn = pygame_gui.elements.UIButton(
+            relative_rect=pygame.Rect(screen_w - btn_w * 3 - 24, 8, btn_w, btn_h),
+            text="Finances",
+            manager=ui_mgr,
+        )
         self._shop_btn = pygame_gui.elements.UIButton(
             relative_rect=pygame.Rect(screen_w - btn_w * 2 - 16, 8, btn_w, btn_h),
             text="Shop",
@@ -66,6 +74,10 @@ class PlayState(State):
 
         # Handle panel toggle buttons and panel actions
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
+            if event.ui_element == self._finances_btn:
+                self._finances_panel.toggle()
+                self._finances_dirty = True
+                return
             if event.ui_element == self._shop_btn:
                 self._vehicle_shop.toggle()
                 return
@@ -157,6 +169,11 @@ class PlayState(State):
         if self._fleet_panel.visible and self._fleet_dirty:
             self._fleet_panel.rebuild(self.game._game_state.owned_vehicles)
             self._fleet_dirty = False
+
+        # Rebuild finances panel when visible
+        if self._finances_panel.visible and self._finances_dirty:
+            self._finances_panel.rebuild(self.game._game_state)
+            self._finances_dirty = False
 
         # One-time low funds warning popup
         warning = self.game._game_state.check_low_funds_warning()
