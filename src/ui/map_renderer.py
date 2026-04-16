@@ -70,6 +70,11 @@ class MapRenderer:
         "mine": (140, 100, 70),       # brown
         "steel_mill": (100, 100, 120),  # steel gray
     }
+    FACILITY_SPRITE_KEYS: dict[str, str] = {
+        "farm": "farm",
+        "mine": "mine",
+        "steel_mill": "factory",
+    }
 
     ROAD_UP = 1
     ROAD_RIGHT = 2
@@ -513,8 +518,11 @@ class MapRenderer:
             if sx > sw or sy > sh:
                 continue
 
-            # Try sprite (all facility types use factory sprite for now)
-            sprite = self._sprite_manager.get_sprite("factory", 0, 0)
+            # Pick sprite by facility type, fall back to factory
+            sprite_key = self.FACILITY_SPRITE_KEYS.get(fac.facility_type, "factory")
+            sprite = self._sprite_manager.get_sprite(sprite_key, 0, 0)
+            if sprite is None:
+                sprite = self._sprite_manager.get_sprite("factory", 0, 0)
             if sprite:
                 scaled = pygame.transform.scale(sprite, (w, h))
                 surface.blit(scaled, (sx, sy))
