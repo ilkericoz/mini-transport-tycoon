@@ -317,6 +317,18 @@ class MapRenderer:
                 return self.TERRAFORM_LOWER_OVERLAY
             return self.TERRAFORM_BLOCKED_OVERLAY
 
+        if mode == GameMode.STOP_PLACE:
+            from src.core.stop import Stop
+            if tile.has_road and (tile.occupant is None or getattr(tile.occupant, 'name', '') == 'plain'):
+                return "stop_valid"
+            if tile.has_road:
+                return "stop_invalid"
+
+        if mode == GameMode.DEMOLISH:
+            from src.core.stop import Stop
+            if isinstance(tile.occupant, Stop) or tile.has_road:
+                return "demolish_target"
+
         return None
 
     def _get_overlay_surface(self, overlay_key: str) -> pygame.Surface:
@@ -350,6 +362,15 @@ class MapRenderer:
             )
             pygame.draw.line(overlay, (214, 224, 236, 120), (0, half), (ts, half), 1)
             pygame.draw.rect(overlay, (214, 224, 236, 132), rect, 1)
+        elif overlay_key == "stop_valid":
+            overlay.fill((50, 180, 255, 40))
+            pygame.draw.rect(overlay, (80, 200, 255, 160), rect, 2)
+        elif overlay_key == "stop_invalid":
+            overlay.fill((160, 60, 60, 30))
+            pygame.draw.rect(overlay, (200, 90, 90, 100), rect, 1)
+        elif overlay_key == "demolish_target":
+            overlay.fill((255, 50, 50, 35))
+            pygame.draw.rect(overlay, (255, 80, 80, 120), rect, 1)
         else:
             overlay.fill(self.TERRAFORM_BLOCKED_COLOR)
             pygame.draw.line(overlay, (190, 94, 94, 132), (5, 5), (ts - 6, ts - 6), 2)

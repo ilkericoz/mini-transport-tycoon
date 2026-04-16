@@ -371,6 +371,7 @@ class GameState:
         if target is not None:
             stop.set_neighbour_object(target)
         tile.set_content(stop)
+        self.add_stop(stop)
         return ms
     
     def demolish_stop(self, x: int, y: int) -> ActionStopResult:
@@ -378,6 +379,9 @@ class GameState:
         if not can:
             return ms
         tile = self._map.get_tile(x,y)
+        stop = tile.occupant
+        if isinstance(stop, Stop):
+            self.remove_stop(stop)
         tile.set_content(None)
         return ms
 
