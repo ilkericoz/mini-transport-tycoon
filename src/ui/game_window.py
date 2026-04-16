@@ -226,49 +226,72 @@ class GameWindow:
 
     def _draw_hud(self) -> None:
         """Draw a small info overlay in the top-left corner."""
+        padding = 4
+        y_offset = 8
+
+        # Capital display — prominent at the top
+        capital = self._game_state.player_capital
+        capital_text = f"${capital:,.0f}"
+        if self._game_state.is_critical_funds:
+            capital_color = (255, 80, 80)       # red
+            capital_bg = (160, 20, 20, 200)
+        elif self._game_state.is_low_funds:
+            capital_color = (255, 220, 80)      # yellow
+            capital_bg = (120, 90, 10, 190)
+        else:
+            capital_color = (120, 255, 120)     # green
+            capital_bg = self.HUD_BG_COLOR
+
+        capital_surf = self._font.render(capital_text, True, capital_color)
+        bg_rect = pygame.Rect(
+            8 - padding, y_offset - padding // 2,
+            capital_surf.get_width() + padding * 2,
+            capital_surf.get_height() + padding,
+        )
+        bg_surface = pygame.Surface(bg_rect.size, pygame.SRCALPHA)
+        bg_surface.fill(capital_bg)
+        self._screen.blit(bg_surface, bg_rect.topleft)
+        self._screen.blit(capital_surf, (8, y_offset))
+        y_offset += capital_surf.get_height() + 4
+
+        # Low funds warning line
+        if self._game_state.is_low_funds:
+            warn_text = "LOW FUNDS!" if not self._game_state.is_critical_funds else "CRITICAL FUNDS!"
+            warn_surf = self._font.render(warn_text, True, (255, 60, 60))
+            bg_rect = pygame.Rect(
+                8 - padding, y_offset - padding // 2,
+                warn_surf.get_width() + padding * 2,
+                warn_surf.get_height() + padding,
+            )
+            bg_surface = pygame.Surface(bg_rect.size, pygame.SRCALPHA)
+            bg_surface.fill((160, 20, 20, 180))
+            self._screen.blit(bg_surface, bg_rect.topleft)
+            self._screen.blit(warn_surf, (8, y_offset))
+            y_offset += warn_surf.get_height() + 4
+
+        # Game info lines
         lines: list[str] = []
 
-        # Camera position
-        cx, cy = self._camera.get_offset()
-        lines.append(f"Camera: ({cx:.0f}, {cy:.0f})")
-
-        # Hovered tile info
         if self._hover_tile:
             tx, ty = self._hover_tile
             tile = self._map.get_tile(tx, ty)
             if tile is not None:
-                can_build = self._terrain.can_build(tile)
-                build_str = "Y" if can_build else "N"
-                lines.append(f"Tile: ({tx}, {ty})  Height: {tile.height:.0f}  Build: {build_str}")
-            else:
-                lines.append(f"Tile: ({tx}, {ty})  [out of bounds]")
+                lines.append(f"Tile: ({tx}, {ty})  Height: {tile.height:.0f}")
 
-        lines.append(f"Map: {self._map.width}×{self._map.height}")
-        lines.append("WASD/Arrows to pan | ESC to quit")
-        capital = self._game_state.player_capital
-        lines.append(f"Capital: ${capital:,.0f}")  # formatted with commas
+        vehicles = len(self._game_state.owned_vehicles)
+        routes = len(self._game_state.routes)
+        if vehicles > 0 or routes > 0:
+            lines.append(f"Vehicles: {vehicles}  Routes: {routes}")
 
-        # Render text lines with a semi-transparent background
-        y_offset = 8
-        padding = 4
         for line in lines:
             text_surf = self._font.render(line, True, self.HUD_COLOR)
-            bg_color = self.HUD_BG_COLOR
-            if line.startswith("Capital:"):
-                capital = self._game_state.player_capital
-                if capital <= 0:
-                    bg_color = (200, 0, 0, 180)         # semi-red background
-                elif capital < 1000:
-                    bg_color = (150, 0, 0, 170)         # darker semi-red background
-            # Background rect
             bg_rect = pygame.Rect(
-                8 - padding,
-                y_offset - padding // 2,
+                8 - padding, y_offset - padding // 2,
                 text_surf.get_width() + padding * 2,
                 text_surf.get_height() + padding,
             )
             bg_surface = pygame.Surface(bg_rect.size, pygame.SRCALPHA)
-            bg_surface.fill(bg_color)
+            bg_surface.fill(self.HUD_BG_COLOR)
             self._screen.blit(bg_surface, bg_rect.topleft)
             self._screen.blit(text_surf, (8, y_offset))
             y_offset += text_surf.get_height() + 4

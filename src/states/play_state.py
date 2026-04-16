@@ -148,6 +148,11 @@ class PlayState(State):
             self._fleet_panel.rebuild(self.game._game_state.owned_vehicles)
             self._fleet_dirty = False
 
+        # One-time low funds warning popup
+        warning = self.game._game_state.check_low_funds_warning()
+        if warning:
+            self.game._window.show_feedback_label(warning, 3.0)
+
         if self.game._game_state.is_over:
             from src.states.game_over_state import GameOverState
             self.game.change_state(GameOverState(self.game))
