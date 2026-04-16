@@ -35,6 +35,8 @@ class GameState:
         Steel: 8,
     }
     CITY_IDLE_GROWTH_FACTOR = 0.05
+    LOW_FUNDS_THRESHOLD = 500
+    CRITICAL_FUNDS_THRESHOLD = 200
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
@@ -74,6 +76,7 @@ class GameState:
         self._running = running
         self._speed = SpeedType(speed)
         self._is_over = is_over
+        self._low_funds_warned = False
         self._check_bankruptcy()
 
     @property
@@ -575,6 +578,26 @@ class GameState:
             speed=SpeedType[payload.get("speed", SpeedType.NORMAL.name)],
             is_over=bool(payload.get("is_over", False)),
         )
+
+    @property
+    def is_low_funds(self) -> bool:
+        return self._player_capital < self.LOW_FUNDS_THRESHOLD
+
+    @property
+    def is_critical_funds(self) -> bool:
+        return self._player_capital < self.CRITICAL_FUNDS_THRESHOLD
+
+    def check_low_funds_warning(self) -> str | None:
+        """Return a warning message the first time funds drop below threshold.
+
+        Returns None if no new warning needs to be shown.
+        """
+        if self._player_capital < self.LOW_FUNDS_THRESHOLD and not self._low_funds_warned:
+            self._low_funds_warned = True
+            return "WARNING: Low funds!"
+        if self._player_capital >= self.LOW_FUNDS_THRESHOLD:
+            self._low_funds_warned = False
+        return None
 
     def _check_bankruptcy(self) -> None:
         """End the game once the player's capital drops below zero."""
