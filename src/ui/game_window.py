@@ -299,15 +299,29 @@ class GameWindow:
             self._screen.blit(text_surf, (8, y_offset))
             y_offset += text_surf.get_height() + 4
     
+    @staticmethod
+    def _toolbar_layout(screen_w: int, num_buttons: int, padding: int = 5,
+                        preferred_w: int = 100, min_w: int = 55,
+                        left_reserved: int = 235) -> tuple[int, int]:
+        """Return (start_x, button_width) so the toolbar centers in the space
+        right of the reserved left zone and never overflows the screen."""
+        available = max(1, screen_w - left_reserved - padding)
+        button_w = preferred_w
+        total = num_buttons * (button_w + padding) - padding
+        if total > available:
+            button_w = max(min_w, (available - (num_buttons - 1) * padding) // num_buttons)
+            total = num_buttons * (button_w + padding) - padding
+        start_x = left_reserved + max(0, (available - total) // 2)
+        return start_x, button_w
+
     def _create_toolbar(self) -> None:
-        button_w = 100
         button_h = 40
         padding = 5
         modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT, GameMode.STOP_PLACE, GameMode.ROUTE_BUILD]
         screen_w, screen_h = self._screen.get_size()
-        start_x = screen_w//2
+        start_x, button_w = self._toolbar_layout(screen_w, len(modes), padding=padding)
         y = screen_h - self.BOTTOM_PANEL_HEIGHT + (self.BOTTOM_PANEL_HEIGHT - button_h) // 2
-        
+
         for i, mode in enumerate(modes):
             rect = pygame.Rect(start_x + i * (button_w + padding), y, button_w, button_h)
             btn = pygame_gui.elements.UIButton(
