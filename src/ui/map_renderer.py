@@ -110,6 +110,7 @@ class MapRenderer:
         self._road_sprite_cache: dict[int, pygame.Surface | None] = {}
         self._last_road_mask: dict[tuple[int, int], int] = {}
         self._overlay_cache: dict[str, pygame.Surface] = {}
+        self._vehicle_sprite_cache: dict[tuple, pygame.Surface] = {}
 
     # ── Public ──────────────────────────────────────────────────
 
@@ -215,10 +216,14 @@ class MapRenderer:
             if sx + ts < 0 or sy + ts < 0 or sx > sw or sy > sh:
                 continue
 
-            sprite_surface = vehicle._sprite.get(0, 0)
-            if sprite_surface.get_width() != ts or sprite_surface.get_height() != ts:
-                sprite_surface = pygame.transform.scale(sprite_surface, (ts, ts))
-            surface.blit(sprite_surface, (sx, sy))
+            sprite_col = getattr(vehicle, '_sprite_col', 0)
+            cache_key = (id(vehicle._sprite), sprite_col)
+            if cache_key not in self._vehicle_sprite_cache:
+                frame = vehicle._sprite.get(0, sprite_col)
+                if isinstance(frame, pygame.Surface):
+                    frame = pygame.transform.scale(frame, (ts, ts))
+                self._vehicle_sprite_cache[cache_key] = frame
+            surface.blit(self._vehicle_sprite_cache[cache_key], (sx, sy))
 
     def screen_to_tile(self, screen_x: int, screen_y: int, camera: Camera) -> tuple[int, int]:
         """Convert screen pixel coordinates to tile grid coordinates."""
