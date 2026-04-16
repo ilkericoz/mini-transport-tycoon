@@ -14,6 +14,7 @@ class PlayState(State):
         super().__init__(game)
         self.screen_size=screen_size
         self._hover_tile:tuple[int, int] | None = None
+        self._show_routes = True  # Toggle route overlay visibility
 
         # Drag-to-build state
         self._drag_start = None       # (tile_x, tile_y) where drag began
@@ -63,6 +64,12 @@ class PlayState(State):
             from src.states.pause_state import PauseState
             self.game._game_state.pause()
             self.game.change_state(PauseState(self.game, self))
+            return
+
+        if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
+            self._show_routes = not self._show_routes
+            label = "Routes visible" if self._show_routes else "Routes hidden"
+            self.game._window.show_feedback_label(label, 1.0)
             return
 
         if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
@@ -189,7 +196,8 @@ class PlayState(State):
         mode = self.game._window.mode
 
         # Draw existing route paths on the map
-        self._render_route_paths(screen)
+        if self._show_routes:
+            self._render_route_paths(screen)
 
         # Draw route-building selection
         if mode == GameMode.ROUTE_BUILD and self._route_selected_stops:
@@ -463,20 +471,42 @@ class PlayState(State):
         if ok:
             self._fleet_dirty = True
 
+    ROUTE_COLORS = [
+        (255, 200, 50),   # yellow
+        (50, 200, 255),   # cyan
+        (255, 100, 150),  # pink
+        (100, 255, 100),  # green
+        (200, 150, 255),  # purple
+        (255, 160, 50),   # orange
+        (150, 255, 200),  # mint
+        (255, 100, 100),  # red
+    ]
+
     def _render_route_paths(self, screen: pygame.Surface) -> None:
-        """Draw lines along existing route paths on the map."""
+        """Draw route paths with distinct colors and numbered stop markers."""
         ts = MapRenderer.TILE_SIZE
         cam_x, cam_y = self.game._window._camera.get_offset()
 
-        for route in self.game._game_state.routes:
+        for idx, route in enumerate(self.game._game_state.routes):
+            color = self.ROUTE_COLORS[idx % len(self.ROUTE_COLORS)]
             path = route.full_path
             if len(path) < 2:
                 continue
+
             points = [
                 (int((x + 0.5) * ts - cam_x), int((y + 0.5) * ts - cam_y))
                 for x, y in path
             ]
-            pygame.draw.lines(screen, (255, 200, 50, 200), False, points, 2)
+            pygame.draw.lines(screen, color, False, points, 3)
+
+            # Draw stop markers with order numbers
+            for si, stop in enumerate(route.stops):
+                sx = int((stop.x + 0.5) * ts - cam_x)
+                sy = int((stop.y + 0.5) * ts - cam_y)
+                pygame.draw.circle(screen, color, (sx, sy), 8)
+                pygame.draw.circle(screen, (30, 30, 40), (sx, sy), 8, 2)
+                label = self._ui_font.render(str(si + 1), True, (30, 30, 40))
+                screen.blit(label, (sx - label.get_width() // 2, sy - label.get_height() // 2))
 
     def _render_route_build_selection(self, screen: pygame.Surface) -> None:
         """Highlight stops selected for the route being built."""
