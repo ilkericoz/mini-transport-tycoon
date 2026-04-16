@@ -5,6 +5,7 @@ from src.ui.map_renderer import MapRenderer
 from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
 from src.ui.inspect_panel import InspectPanel
 from src.ui.finances_panel import FinancesPanel
+from src.ui.floating_text import FloatingText
 from src.states.state import State
 from src.ui.game_mode import GameMode
 
@@ -15,6 +16,7 @@ class PlayState(State):
         self.screen_size=screen_size
         self._hover_tile:tuple[int, int] | None = None
         self._show_routes = True  # Toggle route overlay visibility
+        self._floating_texts: list[FloatingText] = []
 
         # Drag-to-build state
         self._drag_start = None       # (tile_x, tile_y) where drag began
@@ -172,6 +174,16 @@ class PlayState(State):
         self.game._game_state.tick(dt)
         self.game._window.update(dt)
 
+        # Spawn floating texts for recent deliveries
+        for income, wx, wy in self.game._game_state.consume_recent_deliveries():
+            self._floating_texts.append(FloatingText(f"+${income}", wx, wy))
+            self._finances_dirty = True
+
+        # Update and prune floating texts
+        for ft in self._floating_texts:
+            ft.update(dt)
+        self._floating_texts = [ft for ft in self._floating_texts if ft.alive]
+
         # Rebuild fleet panel when visible and dirty
         if self._fleet_panel.visible and self._fleet_dirty:
             self._fleet_panel.rebuild(self.game._game_state.owned_vehicles)
@@ -198,6 +210,9 @@ class PlayState(State):
         # Draw existing route paths on the map
         if self._show_routes:
             self._render_route_paths(screen)
+
+        # Draw floating delivery income texts
+        self._render_floating_texts(screen)
 
         # Draw route-building selection
         if mode == GameMode.ROUTE_BUILD and self._route_selected_stops:
@@ -545,6 +560,12 @@ class PlayState(State):
                 for s in self._route_selected_stops
             ]
             pygame.draw.lines(screen, (100, 255, 150), False, points, 2)
+
+    def _render_floating_texts(self, screen: pygame.Surface) -> None:
+        ts = MapRenderer.TILE_SIZE
+        cam_x, cam_y = self.game._window._camera.get_offset()
+        for ft in self._floating_texts:
+            ft.render(screen, self._ui_font, cam_x, cam_y, ts)
 
     # ── Inspect mode ─────────────────────────────────────────────
 

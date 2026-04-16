@@ -201,6 +201,48 @@ class MapRenderer:
         self._render_cities(surface, camera)
         self._render_facilities(surface, camera)
 
+    # Cargo indicator colors by cargo type name
+    CARGO_COLORS: dict[str, tuple[int, int, int]] = {
+        "Passenger": (80, 180, 255),
+        "Rice": (200, 220, 100),
+        "IronOre": (180, 130, 90),
+        "Steel": (180, 180, 200),
+    }
+    CARGO_DEFAULT_COLOR = (200, 200, 200)
+
+    def render_stop_cargo(
+        self,
+        surface: pygame.Surface,
+        camera: Camera,
+        stops,
+    ) -> None:
+        """Draw a small badge on stops that have cargo or passengers waiting."""
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+        sw, sh = surface.get_size()
+        font = self._get_label_font()
+
+        for stop in stops:
+            total = sum(v for v in stop.inventory.values() if v > 0)
+            if total < 1:
+                continue
+
+            sx = int(stop.x * ts - cam_x)
+            sy = int(stop.y * ts - cam_y)
+
+            if sx + ts < 0 or sy + ts < 0 or sx > sw or sy > sh:
+                continue
+
+            badge_w = 18
+            badge_h = 14
+            bx = sx + ts - badge_w - 2
+            by = sy + 2
+            pygame.draw.rect(surface, (30, 30, 40), (bx, by, badge_w, badge_h))
+            pygame.draw.rect(surface, (255, 220, 80), (bx, by, badge_w, badge_h), 1)
+
+            text = font.render(str(int(total)), True, (255, 220, 80))
+            surface.blit(text, (bx + (badge_w - text.get_width()) // 2, by))
+
     def render_vehicles(
         self,
         surface: pygame.Surface,
@@ -234,6 +276,19 @@ class MapRenderer:
                     frame = pygame.transform.scale(frame, (ts, ts))
                 self._vehicle_sprite_cache[cache_key] = frame
             surface.blit(self._vehicle_sprite_cache[cache_key], (sx, sy))
+
+            # Cargo indicator bar above vehicle
+            cargo = getattr(vehicle, '_cargo', None)
+            if cargo is not None:
+                cargo_name = type(cargo).__name__
+                bar_color = self.CARGO_COLORS.get(cargo_name, self.CARGO_DEFAULT_COLOR)
+                bar_w = ts - 4
+                bar_h = 4
+                bar_x = sx + 2
+                bar_y = sy - 6
+                pygame.draw.rect(surface, (30, 30, 40), (bar_x - 1, bar_y - 1, bar_w + 2, bar_h + 2))
+                fill_ratio = min(1.0, cargo.amount / max(vehicle._capacity, 1))
+                pygame.draw.rect(surface, bar_color, (bar_x, bar_y, int(bar_w * fill_ratio), bar_h))
 
     def screen_to_tile(self, screen_x: int, screen_y: int, camera: Camera) -> tuple[int, int]:
         """Convert screen pixel coordinates to tile grid coordinates."""

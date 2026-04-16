@@ -84,6 +84,9 @@ class GameState:
         self._total_income: float = 0.0
         self._total_expenses: float = 0.0
 
+        # Recent delivery events — consumed by UI for floating text
+        self._recent_deliveries: list[tuple[int, float, float]] = []
+
         self._check_bankruptcy()
 
     @property
@@ -477,7 +480,15 @@ class GameState:
 
         income = self.calculate_delivery_income(cargo, distance)
         self.earn(income)
+        if income > 0:
+            self._recent_deliveries.append((income, float(stop.x), float(stop.y)))
         return income
+
+    def consume_recent_deliveries(self) -> list[tuple[int, float, float]]:
+        """Drain and return recent delivery events for UI feedback."""
+        events = self._recent_deliveries
+        self._recent_deliveries = []
+        return events
 
     def _handle_stop_arrival(self, vehicle) -> None:
         """Called when a vehicle arrives at a route stop — unload then load."""
