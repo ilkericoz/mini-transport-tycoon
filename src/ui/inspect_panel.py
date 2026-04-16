@@ -1,0 +1,148 @@
+"""Inspect panel — shows details about a clicked map entity."""
+
+from __future__ import annotations
+
+import pygame
+import pygame_gui
+
+
+class InspectPanel:
+    """Floating info panel displayed when clicking entities in SELECT mode."""
+
+    PANEL_WIDTH = 280
+    PADDING = 8
+    LINE_HEIGHT = 22
+
+    def __init__(self, manager: pygame_gui.UIManager) -> None:
+        self._manager = manager
+        self._panel = None
+        self._elements: list = []
+
+    @property
+    def visible(self) -> bool:
+        return self._panel is not None
+
+    def hide(self) -> None:
+        if self._panel:
+            self._panel.kill()
+            self._panel = None
+        self._elements.clear()
+
+    def show_city(self, city, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        lines = [
+            f"City: {city.name}",
+            f"Population: {int(city.population)}",
+            f"Demand: {city.demand}",
+            f"Waiting passengers: {city.waiting_passengers:.0f}",
+            f"Tiles: {len(city.get_tiles())}",
+        ]
+        self._build(lines, screen_pos, screen_size)
+
+    def show_facility(self, facility, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        ftype = facility.facility_type.replace("_", " ").title()
+        lines = [
+            f"Facility: {ftype}",
+            f"Name: {facility.name}",
+        ]
+
+        # Production info
+        prod = facility._PRODUCTION.get(facility.facility_type, {})
+        if prod:
+            prod_str = ", ".join(f"{k.replace('_',' ').title()}" for k in prod)
+            lines.append(f"Produces: {prod_str}")
+
+        consumes = facility._CONSUMES.get(facility.facility_type, {})
+        if consumes:
+            cons_str = ", ".join(f"{k.replace('_',' ').title()}" for k in consumes)
+            lines.append(f"Consumes: {cons_str}")
+
+        # Storage
+        if facility.storage:
+            for cargo, amount in facility.storage.items():
+                lines.append(f"  {cargo.replace('_',' ').title()}: {amount:.1f}")
+        else:
+            lines.append("Storage: empty")
+
+        self._build(lines, screen_pos, screen_size)
+
+    def show_stop(self, stop, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        lines = [
+            f"Stop at ({stop.x}, {stop.y})",
+            f"In route: {'Yes' if stop.is_part_of_route() else 'No'}",
+        ]
+
+        neighbour = stop.get_neighbour_object()
+        if neighbour:
+            name = getattr(neighbour, 'name', 'Unknown')
+            lines.append(f"Serves: {name}")
+
+        if stop.inventory:
+            lines.append("Cargo waiting:")
+            for cargo, amount in stop.inventory.items():
+                lines.append(f"  {cargo.replace('_',' ').title()}: {amount:.1f}")
+        else:
+            lines.append("Cargo: none")
+
+        self._build(lines, screen_pos, screen_size)
+
+    def show_vehicle(self, vehicle, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        display_name = vehicle._name.replace("_", " ").title()
+        state_str = vehicle._state.name.replace("_", " ").title()
+        lines = [
+            f"Vehicle: {display_name}",
+            f"Status: {state_str}",
+            f"Speed: {vehicle._speed}",
+            f"Capacity: {vehicle._capacity}",
+            f"Fuel: {vehicle._gasoline_liters:.0f}/{vehicle._gasoline_capacity:.0f}",
+        ]
+
+        if vehicle._route:
+            lines.append(f"Route: #{vehicle._route.id}")
+        else:
+            lines.append("Route: none")
+
+        if vehicle._cargo:
+            cargo_name = type(vehicle._cargo).__name__
+            lines.append(f"Cargo: {cargo_name} ({vehicle._cargo.amount:.0f})")
+        else:
+            lines.append("Cargo: empty")
+
+        pos = vehicle._current_position
+        lines.append(f"Position: ({pos[0]:.1f}, {pos[1]:.1f})")
+
+        self._build(lines, screen_pos, screen_size)
+
+    def show_tile(self, tile, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        lines = [
+            f"Tile ({tile.x}, {tile.y})",
+            f"Height: {tile.height:.0f}",
+            f"Road: {'Yes' if tile.has_road else 'No'}",
+        ]
+        self._build(lines, screen_pos, screen_size)
+
+    def _build(self, lines: list[str], screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        self.hide()
+
+        panel_h = self.PADDING * 2 + len(lines) * self.LINE_HEIGHT + 4
+
+        # Position near click but keep on screen
+        px = min(screen_pos[0] + 16, screen_size[0] - self.PANEL_WIDTH - 8)
+        py = min(screen_pos[1] - panel_h // 2, screen_size[1] - panel_h - 8)
+        px = max(8, px)
+        py = max(8, py)
+
+        self._panel = pygame_gui.elements.UIPanel(
+            relative_rect=pygame.Rect(px, py, self.PANEL_WIDTH, panel_h),
+            manager=self._manager,
+        )
+
+        y = self.PADDING
+        for i, line in enumerate(lines):
+            lbl = pygame_gui.elements.UILabel(
+                relative_rect=pygame.Rect(self.PADDING, y, self.PANEL_WIDTH - self.PADDING * 2, self.LINE_HEIGHT),
+                text=line,
+                manager=self._manager,
+                container=self._panel,
+            )
+            self._elements.append(lbl)
+            y += self.LINE_HEIGHT
