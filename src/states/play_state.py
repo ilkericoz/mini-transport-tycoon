@@ -39,23 +39,42 @@ class PlayState(State):
         self._finances_panel = FinancesPanel(ui_mgr, (screen_w, screen_h))
         self._finances_dirty = False
 
-        # Panel toggle buttons in the top-right
+        # Panel toggle buttons in the top-right — rebuilt on resize.
+        self._ui_mgr = ui_mgr
+        self._finances_btn = None
+        self._shop_btn = None
+        self._fleet_btn = None
+        self._build_top_right_buttons(screen_w, screen_h)
+        self.game._window.add_resize_callback(self._on_window_resize)
+
+    def _build_top_right_buttons(self, screen_w: int, screen_h: int) -> None:
         btn_w, btn_h = 80, 30
         self._finances_btn = pygame_gui.elements.UIButton(
             relative_rect=pygame.Rect(screen_w - btn_w * 3 - 24, 8, btn_w, btn_h),
             text="Finances",
-            manager=ui_mgr,
+            manager=self._ui_mgr,
         )
         self._shop_btn = pygame_gui.elements.UIButton(
             relative_rect=pygame.Rect(screen_w - btn_w * 2 - 16, 8, btn_w, btn_h),
             text="Shop",
-            manager=ui_mgr,
+            manager=self._ui_mgr,
         )
         self._fleet_btn = pygame_gui.elements.UIButton(
             relative_rect=pygame.Rect(screen_w - btn_w - 8, 8, btn_w, btn_h),
             text="Fleet",
-            manager=ui_mgr,
+            manager=self._ui_mgr,
         )
+
+    def _on_window_resize(self, width: int, height: int) -> None:
+        for btn in (self._finances_btn, self._shop_btn, self._fleet_btn):
+            if btn is not None:
+                btn.kill()
+        self._build_top_right_buttons(width, height)
+        # Modal panels read screen size at build-time; refresh the cached size
+        # so the next show() centers correctly.
+        self._vehicle_shop._screen_size = (width, height)
+        self._fleet_panel._screen_size = (width, height)
+        self._finances_panel._screen_size = (width, height)
 
     def handle_event(self, event) -> None:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
@@ -217,6 +236,10 @@ class PlayState(State):
         # Draw route-building selection
         if mode == GameMode.ROUTE_BUILD and self._route_selected_stops:
             self._render_route_build_selection(screen)
+
+        # World-space overlays (routes, floating text, selection) may cross
+        # the minimap frame — redraw it on top so it stays readable.
+        self.game._window.render_minimap_overlay()
 
         if mode == GameMode.ROAD_BUILD:
             ts = MapRenderer.TILE_SIZE

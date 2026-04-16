@@ -86,6 +86,8 @@ class GameWindow:
         self._speed_buttons = {}
         self._create_speed_controls()
 
+        self._resize_callbacks: list = []
+
     # ── Public ──────────────────────────────────────────────────
 
     @property
@@ -137,8 +139,10 @@ class GameWindow:
         )
         self._camera.update_screen_size(width, height)
         self._ui_manager.set_window_resolution((width, height))
-        self._ui_manager.clear_and_reset()
 
+        # Only rebuild the buttons we manage here — do NOT call
+        # clear_and_reset(), which would silently kill buttons owned by
+        # the active State (shop/fleet/finances) without them knowing.
         for btn in self._toolbar_buttons.values():
             btn.kill()
         self._toolbar_buttons.clear()
@@ -147,6 +151,17 @@ class GameWindow:
             btn.kill()
         self._speed_buttons.clear()
         self._create_speed_controls()
+
+        for cb in list(self._resize_callbacks):
+            cb(width, height)
+
+    def add_resize_callback(self, cb) -> None:
+        """Register a callable invoked with (w, h) after every window resize."""
+        self._resize_callbacks.append(cb)
+
+    def remove_resize_callback(self, cb) -> None:
+        if cb in self._resize_callbacks:
+            self._resize_callbacks.remove(cb)
 
     def _sync_screen_size(self) -> None:
         """Ensure camera matches the actual display surface size.
@@ -178,6 +193,14 @@ class GameWindow:
 
         self._draw_bottom_panel_bg()
         self._ui_manager.draw_ui(self._screen)
+
+    def render_minimap_overlay(self) -> None:
+        """Redraw the minimap on top of any overlays drawn by the state.
+
+        Called by State.render() after route/floating-text overlays so that
+        world-space lines don't visually cross the minimap frame.
+        """
+        self._minimap.render(self._screen)
 
     def screen_to_tile(self, pos) -> tuple[int, int] | None:
         mx, my = pos
