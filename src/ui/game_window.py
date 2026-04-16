@@ -385,14 +385,24 @@ class GameWindow:
         return mode_labels.get(mode, mode.name.replace("_", " ").title())
     
     def _create_toolbar(self) -> None:
-        button_w = 100
         button_h = 40
         padding = 5
         modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT, GameMode.STOP_PLACE, GameMode.ROUTE_BUILD]
         screen_w, screen_h = self._screen.get_size()
-        start_x = screen_w//2
+
+        # Reserve space for speed controls on the left (4 * 50 + paddings).
+        speed_reserved = padding + 4 * (50 + padding) + 10
+        available = max(1, screen_w - speed_reserved - padding)
+
+        button_w = 100
+        total = len(modes) * (button_w + padding) - padding
+        if total > available:
+            button_w = max(55, (available - (len(modes) - 1) * padding) // len(modes))
+            total = len(modes) * (button_w + padding) - padding
+
+        start_x = speed_reserved + max(0, (available - total) // 2)
         y = screen_h - self.BOTTOM_PANEL_HEIGHT + (self.BOTTOM_PANEL_HEIGHT - button_h) // 2
-        
+
         for i, mode in enumerate(modes):
             rect = pygame.Rect(start_x + i * (button_w + padding), y, button_w, button_h)
             btn = pygame_gui.elements.UIButton(
