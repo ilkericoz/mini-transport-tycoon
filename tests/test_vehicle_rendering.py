@@ -211,3 +211,56 @@ class TestRenderVehicles:
 
         renderer.render_vehicles(surface, camera, [v])
         assert not surface.blit.called
+
+
+# ── Directional sprite tests ────────────────────────────────────────────────
+
+
+class TestVehicleDirection:
+    def test_initial_sprite_col_is_zero(self):
+        v = _make_vehicle()
+        assert v._sprite_col == 0
+
+    def test_moving_right_sets_col_3(self):
+        v = _make_vehicle(speed=0.1, gasoline_liters=500)
+        v._state = VehicleState.NORMAL
+        v._current_position = (0.0, 0.0)
+
+        game_map = _make_flat_map()
+        route, _, _ = _make_route_with_stops(game_map, (0, 0), (5, 0))
+        v._route = route
+        v.travel(game_speed=1)
+        assert v._sprite_col == 3  # right
+
+    def test_moving_left_sets_col_2(self):
+        v = _make_vehicle(speed=0.1, gasoline_liters=500)
+        v._state = VehicleState.NORMAL
+        v._current_position = (5.0, 0.0)
+
+        game_map = _make_flat_map()
+        route, _, _ = _make_route_with_stops(game_map, (5, 0), (0, 0))
+        v._route = route
+        v.travel(game_speed=1)
+        assert v._sprite_col == 2  # left
+
+    def test_moving_down_sets_col_0(self):
+        v = _make_vehicle(speed=0.1, gasoline_liters=500)
+        v._state = VehicleState.NORMAL
+        v._current_position = (0.0, 0.0)
+
+        game_map = _make_flat_map()
+        route, _, _ = _make_route_with_stops(game_map, (0, 0), (0, 5))
+        v._route = route
+        v.travel(game_speed=1)
+        assert v._sprite_col == 0  # down
+
+    def test_moving_up_sets_col_1(self):
+        v = _make_vehicle(speed=0.1, gasoline_liters=500)
+        v._state = VehicleState.NORMAL
+        v._current_position = (0.0, 5.0)
+
+        game_map = _make_flat_map()
+        route, _, _ = _make_route_with_stops(game_map, (0, 5), (0, 0))
+        v._route = route
+        v.travel(game_speed=1)
+        assert v._sprite_col == 1  # up
