@@ -3,6 +3,7 @@ import pygame_gui
 from src.core.place_road_result import PlaceRoadResult
 from src.ui.map_renderer import MapRenderer
 from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
+from src.ui.inspect_panel import InspectPanel
 from src.states.state import State
 from src.ui.game_mode import GameMode
 
@@ -30,6 +31,7 @@ class PlayState(State):
         self._vehicle_shop = VehicleShopPanel(ui_mgr, (screen_w, screen_h))
         self._fleet_panel = FleetPanel(ui_mgr, (screen_w, screen_h))
         self._fleet_dirty = True
+        self._inspect_panel = InspectPanel(ui_mgr)
 
         # Panel toggle buttons in the top-right
         btn_w, btn_h = 80, 30
@@ -77,9 +79,13 @@ class PlayState(State):
         if self.game._window.mode != GameMode.ROUTE_BUILD and self._route_selected_stops:
             self._route_selected_stops.clear()
 
+        # Hide inspect panel when switching away from SELECT
+        if self.game._window.mode != GameMode.SELECT and self._inspect_panel.visible:
+            self._inspect_panel.hide()
+
         mode = self.game._window.mode
         if event.type == pygame.MOUSEMOTION:
-            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE,GameMode.ROUTE_BUILD,GameMode.DEMOLISH):
+            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE,GameMode.ROUTE_BUILD,GameMode.DEMOLISH,GameMode.SELECT):
                 self._hover_tile = self.game._window.screen_to_tile(event.pos)
                 if self._is_dragging and self._drag_start:
                     self._update_drag_path()
@@ -106,6 +112,10 @@ class PlayState(State):
                     self.game._window.show_feedback_label(result)
                 elif result == "success":
                     self.game._window.show_feedback_label("Terraformed!", 1.0)
+                return
+
+            if mode == GameMode.SELECT and tile_pos and event.button == 1:
+                self._inspect_click(tile_pos, event.pos)
                 return
 
             if mode == GameMode.DEMOLISH and tile_pos and event.button == 1:
@@ -477,6 +487,46 @@ class PlayState(State):
                 for s in self._route_selected_stops
             ]
             pygame.draw.lines(screen, (100, 255, 150), False, points, 2)
+
+    # ── Inspect mode ─────────────────────────────────────────────
+
+    def _inspect_click(self, tile_pos: tuple[int, int], screen_pos: tuple[int, int]) -> None:
+        """Show info panel for the entity at the clicked tile."""
+        from src.core.stop import Stop
+
+        tx, ty = tile_pos
+        screen_size = self.game._window._screen.get_size()
+
+        # Check for vehicle at this tile
+        for vehicle in self.game._game_state.owned_vehicles:
+            vx, vy = vehicle._current_position
+            if int(vx) == tx and int(vy) == ty:
+                self._inspect_panel.show_vehicle(vehicle, screen_pos, screen_size)
+                return
+
+        # Check tile occupant
+        tile = self.game._map.get_tile(tx, ty)
+        if tile is None:
+            return
+
+        if isinstance(tile.occupant, Stop):
+            self._inspect_panel.show_stop(tile.occupant, screen_pos, screen_size)
+            return
+
+        # Check if tile belongs to a city
+        for city in self.game._map.cities:
+            if city.contains_tile(tx, ty):
+                self._inspect_panel.show_city(city, screen_pos, screen_size)
+                return
+
+        # Check if tile belongs to a facility
+        for facility in self.game._map.facilities:
+            if facility.contains_tile(tx, ty):
+                self._inspect_panel.show_facility(facility, screen_pos, screen_size)
+                return
+
+        # Default: show tile info
+        self._inspect_panel.show_tile(tile, screen_pos, screen_size)
 
     def _demolish_mode(self,tile_pos):
         tx, ty = tile_pos
