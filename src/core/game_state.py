@@ -77,6 +77,13 @@ class GameState:
         self._speed = SpeedType(speed)
         self._is_over = is_over
         self._low_funds_warned = False
+
+        # Financial tracking
+        self._income_log: dict[str, float] = {}
+        self._expense_log: dict[str, float] = {}
+        self._total_income: float = 0.0
+        self._total_expenses: float = 0.0
+
         self._check_bankruptcy()
 
     @property
@@ -287,7 +294,31 @@ class GameState:
     def _iter_location_tiles(self, location):
         yield from location.get_tiles()
 
-    def spend(self, amount: int) -> bool:
+    @property
+    def income_log(self) -> dict[str, float]:
+        return self._income_log
+
+    @property
+    def expense_log(self) -> dict[str, float]:
+        return self._expense_log
+
+    @property
+    def total_income(self) -> float:
+        return self._total_income
+
+    @property
+    def total_expenses(self) -> float:
+        return self._total_expenses
+
+    def _record_expense(self, category: str, amount: float) -> None:
+        self._expense_log[category] = self._expense_log.get(category, 0) + amount
+        self._total_expenses += amount
+
+    def _record_income(self, category: str, amount: float) -> None:
+        self._income_log[category] = self._income_log.get(category, 0) + amount
+        self._total_income += amount
+
+    def spend(self, amount: int, category: str = "other") -> bool:
         """Try to deduct money from the player's capital."""
         if amount < 0:
             raise ValueError("amount must be non-negative")
@@ -296,6 +327,7 @@ class GameState:
             return False
 
         self._player_capital -= amount
+        self._record_expense(category, amount)
         self._check_bankruptcy()
         return True
 
@@ -304,7 +336,7 @@ class GameState:
         tile = self._map.get_tile(x, y)
         if tile is None:
             return "Invalid tile"
-        if not self.spend(self._terraform_raise_cost):
+        if not self.spend(self._terraform_raise_cost, "terraforming"):
             return "Insufficient funds"
         if not self._terrain.terraform_raise(tile):
             self._player_capital += self._terraform_raise_cost  # refund
@@ -316,7 +348,7 @@ class GameState:
         tile = self._map.get_tile(x, y)
         if tile is None:
             return "Invalid tile"
-        if not self.spend(self._terraform_lower_cost):
+        if not self.spend(self._terraform_lower_cost, "terraforming"):
             return "Insufficient funds"
         if not self._terrain.terraform_lower(tile):
             self._player_capital += self._terraform_lower_cost  # refund
@@ -351,7 +383,7 @@ class GameState:
         if not self._terrain.can_build(tile):
             return PlaceRoadResult.TERRAIN_TOO_STEEP
 
-        if not self.spend(self._road_construction_cost):
+        if not self.spend(self._road_construction_cost, "road construction"):
             return PlaceRoadResult.INSUFFICIENT_FUNDS
 
         tile.has_road = True
@@ -362,7 +394,7 @@ class GameState:
         can,ms = self._can_place_stop(x,y)
         if not can:
             return ms
-        if not self.spend(self.STOP_CONSTRUCTION_COST):
+        if not self.spend(self.STOP_CONSTRUCTION_COST, "stop construction"):
             return ActionStopResult.INSUFFICIENT_FUNDS
         
         tile = self._map.get_tile(x,y)
@@ -398,6 +430,7 @@ class GameState:
         if self._player_capital < price:
             return False, "Insufficient funds"
         self._player_capital -= price
+        self._record_expense("vehicle purchase", price)
         self._owned_vehicles.append(vehicle)
         self._check_bankruptcy()
         return True, "Vehicle purchased"
@@ -415,11 +448,13 @@ class GameState:
         refund = int(vehicle._price * self.VEHICLE_SELL_RATIO)
         self._owned_vehicles.remove(vehicle)
         self._player_capital += refund
+        self._record_income("vehicle sale", refund)
         return True, f"Vehicle sold for ${refund}"
 
-    def earn(self, amount: int) -> None:
+    def earn(self, amount: int, category: str = "delivery") -> None:
         """Add income to the player's capital."""
         self._player_capital += amount
+        self._record_income(category, amount)
 
     def calculate_delivery_income(self, cargo, distance: float = 0.0) -> int:
         """Calculate income for a delivered cargo payload.
