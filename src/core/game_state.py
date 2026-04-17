@@ -571,6 +571,7 @@ class GameState:
         vehicle._state = VehicleState.NORMAL
         first_stop = route.stops[0]
         vehicle._current_position = (first_stop.x, first_stop.y)
+        vehicle._waypoint_index = 1
         route.current_index = 0
         return True, "Vehicle assigned"
 
