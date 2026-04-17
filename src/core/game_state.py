@@ -171,8 +171,11 @@ class GameState:
         if game_speed <= 0:
             return
 
+        occupancy = self._build_occupancy_snapshot()
         for vehicle in self._owned_vehicles:
             if vehicle._state != VehicleState.NORMAL:
+                continue
+            if not self._can_vehicle_enter_target(vehicle, occupancy):
                 continue
             slope_factor = self._get_slope_factor(vehicle)
             vehicle.travel(game_speed * slope_factor)
