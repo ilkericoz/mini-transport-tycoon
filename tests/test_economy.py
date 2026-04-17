@@ -82,9 +82,9 @@ def test_city_generates_passenger_demand_from_population():
 
 def test_stop_loads_passengers_up_to_vehicle_capacity():
     city = _make_city(population=200)
-    city._waiting_passengers = 25
     stop = _make_stop()
     stop.set_neighbour_object(city)
+    stop.add_cargo("passenger", 25)
     vehicle = _make_vehicle(capacity=10, cargo_type=Passenger)
 
     loaded = stop.load_vehicle(vehicle)
@@ -92,7 +92,7 @@ def test_stop_loads_passengers_up_to_vehicle_capacity():
     assert loaded is not None
     assert loaded.amount == 10
     assert vehicle._cargo.amount == 10
-    assert city._waiting_passengers == 15
+    assert stop.inventory["passenger"] == 15
 
 
 def test_delivery_income_calculation_uses_cargo_amount_and_type():
