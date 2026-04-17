@@ -28,6 +28,7 @@ class Vehicle():
         self._just_arrived = False
         self._delivery_distance = 0.0
         self._sprite_col = 0  # 0=down, 1=up, 2=left, 3=right
+        self._waypoint_index = 1
 
     def travel(self,game_speed=1) -> bool:
         self._just_arrived = False
@@ -35,19 +36,23 @@ class Vehicle():
             return False
         if self._route is None or not self._route.stops:
             return False
-        next_stop = self._route.get_next_stop()
-        if next_stop is None:
+
+        target, is_final_waypoint = self._next_target()
+        if target is None:
             return False
-        destination_x = next_stop.x
-        destination_y = next_stop.y
+        destination_x, destination_y = target
         current_x, current_y = self._current_position
         dx = destination_x - current_x
         dy = destination_y - current_y
         if abs(dx) < 0.01 and abs(dy) < 0.01:
             self._current_position = (destination_x, destination_y)
-            self._route.advance()
-            self._gasoline_liters = self._gasoline_capacity
-            self._just_arrived = True
+            if is_final_waypoint:
+                self._route.advance()
+                self._waypoint_index = 1
+                self._gasoline_liters = self._gasoline_capacity
+                self._just_arrived = True
+            else:
+                self._waypoint_index += 1
             return True
         # Update facing direction based on movement
         if abs(dx) > abs(dy):
@@ -68,6 +73,36 @@ class Vehicle():
         if self._cargo is not None:
             self._delivery_distance += distance
         return True
+
+    def _next_target(self) -> tuple[tuple[float, float] | None, bool]:
+        """Return (target_xy, is_final_waypoint).
+
+        When the route has a road path for this leg, step toward the next
+        road-tile waypoint instead of cutting straight to the stop. Falls
+        back to the next stop's position when no path is available.
+        """
+        segment = []
+        getter = getattr(self._route, "get_current_segment", None)
+        if callable(getter):
+            try:
+                result = getter()
+            except TypeError:
+                result = None
+            if isinstance(result, list):
+                segment = result
+
+        if len(segment) >= 2:
+            if self._waypoint_index >= len(segment):
+                self._waypoint_index = len(segment) - 1
+            if self._waypoint_index < 1:
+                self._waypoint_index = 1
+            wx, wy = segment[self._waypoint_index]
+            return (float(wx), float(wy)), self._waypoint_index == len(segment) - 1
+
+        next_stop = self._route.get_next_stop()
+        if next_stop is None:
+            return None, False
+        return (float(next_stop.x), float(next_stop.y)), True
 
     def load(self, new_load) -> None:
         if self._cargo is not None:
