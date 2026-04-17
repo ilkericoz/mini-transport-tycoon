@@ -171,8 +171,11 @@ class GameState:
         if game_speed <= 0:
             return
 
+        occupancy = self._build_occupancy_snapshot()
         for vehicle in self._owned_vehicles:
             if vehicle._state != VehicleState.NORMAL:
+                continue
+            if not self._can_vehicle_enter_target(vehicle, occupancy):
                 continue
             slope_factor = self._get_slope_factor(vehicle)
             vehicle.travel(game_speed * slope_factor)
@@ -186,6 +189,78 @@ class GameState:
             self._tick_city_growth()
 
     HILL_SLOWDOWN_FACTOR = 0.15  # 15% speed loss per height level uphill
+
+    MAX_VEHICLES_PER_TILE = 2
+
+    _SPRITE_COL_TO_DIRECTION: dict[int, tuple[int, int]] = {
+        0: (0, 1),
+        1: (0, -1),
+        2: (-1, 0),
+        3: (1, 0),
+    }
+
+    @staticmethod
+    def _tile_coord(position: tuple[float, float]) -> tuple[int, int]:
+        return int(position[0]), int(position[1])
+
+    @classmethod
+    def _vehicle_direction(cls, vehicle) -> tuple[int, int]:
+        col = getattr(vehicle, "_sprite_col", 0)
+        return cls._SPRITE_COL_TO_DIRECTION.get(col, (0, 0))
+
+    def _vehicle_target_tile(self, vehicle) -> tuple[int, int] | None:
+        route = getattr(vehicle, "_route", None)
+        if route is None or not getattr(route, "stops", None):
+            return None
+        target, _ = vehicle._next_target()
+        if target is None:
+            return None
+        return int(target[0]), int(target[1])
+
+    def _build_occupancy_snapshot(
+        self,
+    ) -> dict[tuple[int, int], list[tuple[Any, tuple[int, int]]]]:
+        snapshot: dict[tuple[int, int], list[tuple[Any, tuple[int, int]]]] = {}
+        for vehicle in self._owned_vehicles:
+            if vehicle._state != VehicleState.NORMAL:
+                continue
+            tile = self._tile_coord(vehicle._current_position)
+            direction = self._vehicle_direction(vehicle)
+            snapshot.setdefault(tile, []).append((vehicle, direction))
+        return snapshot
+
+    def _can_vehicle_enter_target(
+        self,
+        vehicle,
+        snapshot: dict[tuple[int, int], list[tuple[Any, tuple[int, int]]]],
+    ) -> bool:
+        target = self._vehicle_target_tile(vehicle)
+        if target is None:
+            return True
+        current = self._tile_coord(vehicle._current_position)
+        if target == current:
+            return True
+        direction = (
+            self._sign(target[0] - current[0]),
+            self._sign(target[1] - current[1]),
+        )
+        occupants = [
+            (v, d) for v, d in snapshot.get(target, []) if v is not vehicle
+        ]
+        if len(occupants) >= self.MAX_VEHICLES_PER_TILE:
+            return False
+        for _, existing in occupants:
+            if existing == direction:
+                return False
+        return True
+
+    @staticmethod
+    def _sign(value: int) -> int:
+        if value > 0:
+            return 1
+        if value < 0:
+            return -1
+        return 0
 
     def _get_slope_factor(self, vehicle) -> float:
         """Return a speed multiplier (0..1] based on uphill slope."""
