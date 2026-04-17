@@ -63,3 +63,29 @@ class TestRoute:
         route.advance()
         route.advance()  # should loop
         assert route.get_current_stop() is s1
+
+    def test_get_current_segment_empty_without_map(self):
+        s1 = _make_stop(x=0, y=0)
+        s2 = _make_stop(x=5, y=0)
+        route = Route([s1, s2])
+        assert route.get_current_segment() == []
+
+    def test_get_current_segment_tracks_leg(self):
+        from src.core.map import Map
+        from src.core.tile import Tile
+
+        game_map = Map(width=7, height=3)
+        game_map._tiles = [[Tile(x, y, height=0.0) for x in range(7)] for y in range(3)]
+        for x in range(1, 6):
+            game_map.get_tile(x, 1).has_road = True
+
+        s1 = _make_stop(x=1, y=1)
+        s2 = _make_stop(x=3, y=1)
+        s3 = _make_stop(x=5, y=1)
+        route = Route([s1, s2, s3], game_map=game_map, loop=True)
+
+        assert route.get_current_segment() == [(1, 1), (2, 1), (3, 1)]
+        route.advance()
+        assert route.get_current_segment() == [(3, 1), (4, 1), (5, 1)]
+        route.advance()
+        assert route.get_current_segment() == [(5, 1), (4, 1), (3, 1), (2, 1), (1, 1)]
