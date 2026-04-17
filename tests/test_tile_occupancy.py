@@ -91,3 +91,15 @@ class TestTileOccupancy:
         snapshot = state._build_occupancy_snapshot()
 
         assert state._can_vehicle_enter_target(lone, snapshot) is True
+
+    def test_idle_vehicle_ignored_by_snapshot(self):
+        state = GameState()
+        mover = _make_vehicle(position=(0.5, 0.5), sprite_col=3, target=(1, 0))
+        parked = _make_vehicle(position=(1.5, 0.5), sprite_col=3, target=(2, 0))
+        parked._state = VehicleState.IN_GARAGE
+        state._owned_vehicles = [mover, parked]
+
+        snapshot = state._build_occupancy_snapshot()
+
+        assert (1, 0) not in snapshot
+        assert state._can_vehicle_enter_target(mover, snapshot) is True
