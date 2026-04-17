@@ -122,6 +122,150 @@ class TestVehicle:
         assert v.can_travel(1) is False
 
 
+def _make_l_shaped_route(game_map_width=8, game_map_height=8):
+    """Build a route with a real L-shaped BFS path: (1,1)→(4,1)→(4,4)."""
+    from src.core.map import Map
+    from src.core.tile import Tile
+    from src.core.route import Route
+    from src.core.stop import Stop
+
+    game_map = Map(width=game_map_width, height=game_map_height)
+    game_map._tiles = [
+        [Tile(x, y, height=0.0) for x in range(game_map_width)]
+        for y in range(game_map_height)
+    ]
+    # Horizontal leg y=1, x in [1..4]; vertical leg x=4, y in [1..4]
+    for x in range(1, 5):
+        game_map.get_tile(x, 1).has_road = True
+    for y in range(1, 5):
+        game_map.get_tile(4, y).has_road = True
+
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
+        s_start = Stop(1, 1, 32, 32)
+        s_end = Stop(4, 4, 32, 32)
+    game_map.get_tile(1, 1).set_content(s_start)
+    game_map.get_tile(4, 4).set_content(s_end)
+
+    route = Route([s_start, s_end], game_map=game_map, loop=False)
+    return route, s_start, s_end
+
+
+class TestVehicleRoadFollowing:
+    """Integration tests — vehicle with a real route visits every BFS road tile."""
+
+    def test_vehicle_visits_every_road_waypoint_in_order(self):
+        route, s_start, _ = _make_l_shaped_route()
+        expected = route.get_current_segment()
+        assert expected  # sanity: BFS produced a path
+
+        v = _make_vehicle(speed=1.0, gasoline_liters=10_000, current_position=(s_start.x, s_start.y))
+        v._state = VehicleState.NORMAL
+        v._route = route
+
+        visited = [v._current_position]
+        for _ in range(500):
+            v.travel(game_speed=1)
+            pos = v._current_position
+            if pos != visited[-1]:
+                visited.append(pos)
+            if v._just_arrived:
+                break
+
+        integer_positions = [(int(round(x)), int(round(y))) for x, y in visited]
+        # Every BFS waypoint must appear in visit order
+        idx = 0
+        for waypoint in expected:
+            while idx < len(integer_positions) and integer_positions[idx] != waypoint:
+                idx += 1
+            assert idx < len(integer_positions), f"missed waypoint {waypoint} in {integer_positions}"
+
+    def test_vehicle_stays_on_road_tiles(self):
+        """Vehicle should never be positioned on a non-road tile between stops."""
+        from src.core.map import Map
+        from src.core.tile import Tile
+        from src.core.route import Route
+        from src.core.stop import Stop
+
+        route, s_start, _ = _make_l_shaped_route()
+        # Reconstruct the map by walking segment — every waypoint must be a road tile.
+        segment = route.get_current_segment()
+
+        v = _make_vehicle(speed=1.0, gasoline_liters=10_000, current_position=(s_start.x, s_start.y))
+        v._state = VehicleState.NORMAL
+        v._route = route
+
+        # The straight-line from (1,1) to (4,4) would cross (2,2), (3,3) — which are NOT road tiles.
+        non_road_diagonal = {(2, 2), (3, 3)}
+        sx, sy = v._current_position
+        visited_tiles = {(int(round(sx)), int(round(sy)))}
+        for _ in range(500):
+            v.travel(game_speed=1)
+            x, y = v._current_position
+            visited_tiles.add((int(round(x)), int(round(y))))
+            if v._just_arrived:
+                break
+
+        # Must not have ever landed on a non-road diagonal tile
+        assert visited_tiles.isdisjoint(non_road_diagonal)
+        # And must have covered the path
+        assert set(segment).issubset(visited_tiles)
+
+    def test_vehicle_advances_stop_only_on_final_waypoint(self):
+        route, s_start, _ = _make_l_shaped_route()
+        segment = route.get_current_segment()
+
+        v = _make_vehicle(speed=1.0, gasoline_liters=10_000, current_position=(s_start.x, s_start.y))
+        v._state = VehicleState.NORMAL
+        v._route = route
+
+        arrivals = 0
+        for _ in range(500):
+            v.travel(game_speed=1)
+            if v._just_arrived:
+                arrivals += 1
+                break
+
+        assert arrivals == 1
+        assert v._current_position == (segment[-1][0], segment[-1][1])
+
+    def test_waypoint_index_resets_each_leg_on_loop(self):
+        """A looping route must reset waypoint_index to 1 after each stop arrival."""
+        from src.core.map import Map
+        from src.core.tile import Tile
+        from src.core.route import Route
+        from src.core.stop import Stop
+
+        game_map = Map(width=8, height=4)
+        game_map._tiles = [[Tile(x, y, height=0.0) for x in range(8)] for y in range(4)]
+        for x in range(1, 7):
+            game_map.get_tile(x, 1).has_road = True
+
+        with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
+            s1 = Stop(1, 1, 32, 32)
+            s2 = Stop(3, 1, 32, 32)
+            s3 = Stop(6, 1, 32, 32)
+        for s in (s1, s2, s3):
+            game_map.get_tile(s.x, s.y).set_content(s)
+
+        route = Route([s1, s2, s3], game_map=game_map, loop=True)
+        v = _make_vehicle(speed=1.0, gasoline_liters=100_000, current_position=(s1.x, s1.y))
+        v._state = VehicleState.NORMAL
+        v._route = route
+
+        arrival_positions = []
+        for _ in range(2000):
+            v.travel(game_speed=1)
+            if v._just_arrived:
+                arrival_positions.append(v._current_position)
+                # _waypoint_index must be reset at every arrival
+                assert v._waypoint_index == 1
+                if len(arrival_positions) == 4:
+                    break
+
+        # Should have arrived at s2, s3, s1 (loop), s2 in that order
+        assert arrival_positions == [(3, 1), (6, 1), (1, 1), (3, 1)]
+
+
 
 @patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
 class TestBus:
