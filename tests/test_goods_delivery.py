@@ -201,11 +201,9 @@ class TestStopArrivalFlow:
         v = _make_vehicle(cargo_type=Rice, capacity=50)
         v._state = VehicleState.NORMAL
 
-        # Stop with a facility that has rice
         stop = Stop(5, 0, 32, 32)
-        mock_facility = MagicMock()
-        mock_facility.take = MagicMock(return_value=20.0)
-        stop.set_neighbour_object(mock_facility)
+        stop.set_neighbour_object(MagicMock(spec=[]))
+        stop.add_cargo("rice", 20.0)
 
         v._current_position = (4.999, 0)
         mock_route = MagicMock()
@@ -217,8 +215,8 @@ class TestStopArrivalFlow:
         state._owned_vehicles.append(v)
         state.tick(1.0)
 
-        # Vehicle should have loaded cargo
         assert v._cargo is not None
+        assert v._cargo.amount == 20.0
 
     def test_no_action_when_not_arrived(self, _m):
         game_map = _make_flat_map()

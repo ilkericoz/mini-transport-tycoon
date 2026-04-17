@@ -4,7 +4,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from src.core.entities import Passenger, Rice
+from src.core.entities import IronOre, Passenger, Rice, Steel
 from src.core.map import CityData, FacilityData
 from src.core.game_state import GameState
 from tests.helpers import make_mock_surface
@@ -82,9 +82,9 @@ def test_city_generates_passenger_demand_from_population():
 
 def test_stop_loads_passengers_up_to_vehicle_capacity():
     city = _make_city(population=200)
-    city._waiting_passengers = 25
     stop = _make_stop()
     stop.set_neighbour_object(city)
+    stop.add_cargo("passenger", 25)
     vehicle = _make_vehicle(capacity=10, cargo_type=Passenger)
 
     loaded = stop.load_vehicle(vehicle)
@@ -92,7 +92,7 @@ def test_stop_loads_passengers_up_to_vehicle_capacity():
     assert loaded is not None
     assert loaded.amount == 10
     assert vehicle._cargo.amount == 10
-    assert city._waiting_passengers == 15
+    assert stop.inventory["passenger"] == 15
 
 
 def test_delivery_income_calculation_uses_cargo_amount_and_type():
@@ -116,3 +116,51 @@ def test_delivery_revenue_is_added_to_player_capital():
     assert state.player_capital == 1020
     assert vehicle._cargo is None
     assert city.population == pytest.approx(101.0)
+
+
+def test_stop_loads_goods_from_inventory_using_class_key_mapping():
+    stop = _make_stop()
+    stop.set_neighbour_object(_make_facility())
+    stop.add_cargo("iron_ore", 12.0)
+    vehicle = _make_vehicle(capacity=8, cargo_type=IronOre)
+
+    loaded = stop.load_vehicle(vehicle)
+
+    assert isinstance(loaded, IronOre)
+    assert loaded.amount == 8
+    assert stop.inventory["iron_ore"] == 4.0
+
+
+def test_stop_unload_writes_to_facility_storage():
+    mill = _make_facility(facility_type="steel_mill", name="mill")
+    stop = _make_stop()
+    stop.set_neighbour_object(mill)
+    vehicle = _make_vehicle(load=IronOre(6), cargo_type=IronOre)
+
+    unloaded = stop.unload_vehicle(vehicle)
+
+    assert isinstance(unloaded, IronOre)
+    assert mill.storage["iron_ore"] == 6
+    assert vehicle._cargo is None
+
+
+def test_stop_load_returns_none_when_inventory_empty():
+    stop = _make_stop()
+    stop.set_neighbour_object(_make_facility())
+    vehicle = _make_vehicle(capacity=10, cargo_type=Rice)
+
+    assert stop.load_vehicle(vehicle) is None
+    assert vehicle._cargo is None
+
+
+def test_steel_mill_produces_after_iron_ore_delivered_via_stop():
+    mill = _make_facility(facility_type="steel_mill", name="mill")
+    stop = _make_stop()
+    stop.set_neighbour_object(mill)
+    vehicle = _make_vehicle(load=IronOre(4), cargo_type=IronOre)
+
+    stop.unload_vehicle(vehicle)
+    mill.produce()
+
+    assert mill.storage["iron_ore"] == pytest.approx(2.0)
+    assert mill.storage["steel"] == pytest.approx(1.0)
