@@ -228,6 +228,43 @@ class TestVehicleRoadFollowing:
         assert arrivals == 1
         assert v._current_position == (segment[-1][0], segment[-1][1])
 
+    def test_waypoint_index_resets_each_leg_on_loop(self):
+        """A looping route must reset waypoint_index to 1 after each stop arrival."""
+        from src.core.map import Map
+        from src.core.tile import Tile
+        from src.core.route import Route
+        from src.core.stop import Stop
+
+        game_map = Map(width=8, height=4)
+        game_map._tiles = [[Tile(x, y, height=0.0) for x in range(8)] for y in range(4)]
+        for x in range(1, 7):
+            game_map.get_tile(x, 1).has_road = True
+
+        with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
+            s1 = Stop(1, 1, 32, 32)
+            s2 = Stop(3, 1, 32, 32)
+            s3 = Stop(6, 1, 32, 32)
+        for s in (s1, s2, s3):
+            game_map.get_tile(s.x, s.y).set_content(s)
+
+        route = Route([s1, s2, s3], game_map=game_map, loop=True)
+        v = _make_vehicle(speed=1.0, gasoline_liters=100_000, current_position=(s1.x, s1.y))
+        v._state = VehicleState.NORMAL
+        v._route = route
+
+        arrival_positions = []
+        for _ in range(2000):
+            v.travel(game_speed=1)
+            if v._just_arrived:
+                arrival_positions.append(v._current_position)
+                # _waypoint_index must be reset at every arrival
+                assert v._waypoint_index == 1
+                if len(arrival_positions) == 4:
+                    break
+
+        # Should have arrived at s2, s3, s1 (loop), s2 in that order
+        assert arrival_positions == [(3, 1), (6, 1), (1, 1), (3, 1)]
+
 
 
 @patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
