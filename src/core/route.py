@@ -71,6 +71,14 @@ class Route:
         elif self.loop:
             self.current_index = 0
 
+    def get_current_segment(self) -> list[tuple[int, int]]:
+        """Return the road-tile waypoints for the leg to the next stop."""
+        if not self._path_segments:
+            return []
+        if 0 <= self.current_index < len(self._path_segments):
+            return self._path_segments[self.current_index]
+        return []
+
     # ── queries ─────────────────────────────────────────────────
 
     @property
