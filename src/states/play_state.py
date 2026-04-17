@@ -3,6 +3,7 @@ import pygame_gui
 from src.core.place_road_result import PlaceRoadResult
 from src.ui.map_renderer import MapRenderer
 from src.ui.vehicle_panel import VehicleShopPanel, FleetPanel
+from src.ui.route_panel import RoutePanel
 from src.ui.inspect_panel import InspectPanel
 from src.ui.finances_panel import FinancesPanel
 from src.ui.floating_text import FloatingText
@@ -28,6 +29,11 @@ class PlayState(State):
 
         # Route building state
         self._route_selected_stops: list = []  # Stop objects selected for new route
+        self._route_edit_target = None
+        self._route_edit_previous_mode = None
+        self._route_delete_dialog = None
+        self._pending_route_delete = None
+        self._route_panel_snapshot = None
 
         # Vehicle panels
         screen_w, screen_h = self.game._window._screen.get_size()
@@ -35,6 +41,7 @@ class PlayState(State):
         self._vehicle_shop = VehicleShopPanel(ui_mgr, (screen_w, screen_h))
         self._fleet_panel = FleetPanel(ui_mgr, (screen_w, screen_h))
         self._fleet_dirty = True
+        self._route_panel = RoutePanel(ui_mgr, (screen_w, screen_h))
         self._inspect_panel = InspectPanel(ui_mgr)
         self._finances_panel = FinancesPanel(ui_mgr, (screen_w, screen_h))
         self._finances_dirty = False
@@ -42,6 +49,7 @@ class PlayState(State):
         # Panel toggle buttons in the top-right — rebuilt on resize.
         self._ui_mgr = ui_mgr
         self._finances_btn = None
+        self._routes_btn = None
         self._shop_btn = None
         self._fleet_btn = None
         self._build_top_right_buttons(screen_w, screen_h)
@@ -50,8 +58,13 @@ class PlayState(State):
     def _build_top_right_buttons(self, screen_w: int, screen_h: int) -> None:
         btn_w, btn_h = 80, 30
         self._finances_btn = pygame_gui.elements.UIButton(
-            relative_rect=pygame.Rect(screen_w - btn_w * 3 - 24, 8, btn_w, btn_h),
+            relative_rect=pygame.Rect(screen_w - btn_w * 4 - 32, 8, btn_w, btn_h),
             text="Finances",
+            manager=self._ui_mgr,
+        )
+        self._routes_btn = pygame_gui.elements.UIButton(
+            relative_rect=pygame.Rect(screen_w - btn_w * 3 - 24, 8, btn_w, btn_h),
+            text="Routes",
             manager=self._ui_mgr,
         )
         self._shop_btn = pygame_gui.elements.UIButton(
@@ -66,7 +79,7 @@ class PlayState(State):
         )
 
     def _on_window_resize(self, width: int, height: int) -> None:
-        for btn in (self._finances_btn, self._shop_btn, self._fleet_btn):
+        for btn in (self._finances_btn, self._routes_btn, self._shop_btn, self._fleet_btn):
             if btn is not None:
                 btn.kill()
         self._build_top_right_buttons(width, height)
@@ -74,10 +87,32 @@ class PlayState(State):
         # so the next show() centers correctly.
         self._vehicle_shop._screen_size = (width, height)
         self._fleet_panel._screen_size = (width, height)
+        self._route_panel._screen_size = (width, height)
         self._finances_panel._screen_size = (width, height)
+        self._route_panel_snapshot = None
 
     def handle_event(self, event) -> None:
+        if (
+            event.type == pygame_gui.UI_CONFIRMATION_DIALOG_CONFIRMED
+            and event.ui_element == self._route_delete_dialog
+        ):
+            self._confirm_route_delete()
+            return
+
+        if (
+            event.type == pygame_gui.UI_WINDOW_CLOSE
+            and event.ui_element == self._route_delete_dialog
+        ):
+            self._clear_route_delete_confirmation()
+            return
+
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            if self._route_delete_dialog is not None:
+                self._dismiss_route_delete_confirmation()
+                return
+            if self._route_edit_target is not None:
+                self._cancel_route_edit()
+                return
             if self._route_selected_stops:
                 self._route_selected_stops.clear()
                 self.game._window.show_feedback_label("Route cancelled")
@@ -100,11 +135,18 @@ class PlayState(State):
 
         self.game._window.handle_event(event)
 
+        if self._route_delete_dialog is not None:
+            return
+
         # Handle panel toggle buttons and panel actions
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
             if event.ui_element == self._finances_btn:
                 self._finances_panel.toggle()
                 self._finances_dirty = True
+                return
+            if event.ui_element == self._routes_btn:
+                self._route_panel.toggle()
+                self._route_panel_snapshot = None
                 return
             if event.ui_element == self._shop_btn:
                 self._vehicle_shop.toggle()
@@ -113,10 +155,22 @@ class PlayState(State):
                 self._fleet_panel.toggle()
                 self._fleet_dirty = True
                 return
-            self._handle_panel_buttons(event.ui_element)
+            if self._handle_panel_buttons(event.ui_element):
+                return
+
+        if (
+            self._route_edit_target is not None
+            and self.game._window.mode != GameMode.ROUTE_BUILD
+        ):
+            self._cancel_route_edit()
+            return
 
         # Clear route selection when switching away from ROUTE_BUILD
-        if self.game._window.mode != GameMode.ROUTE_BUILD and self._route_selected_stops:
+        if (
+            self._route_edit_target is None
+            and self.game._window.mode != GameMode.ROUTE_BUILD
+            and self._route_selected_stops
+        ):
             self._route_selected_stops.clear()
 
         # Hide inspect panel when switching away from SELECT
@@ -207,6 +261,13 @@ class PlayState(State):
         if self._fleet_panel.visible and self._fleet_dirty:
             self._fleet_panel.rebuild(self.game._game_state.owned_vehicles)
             self._fleet_dirty = False
+
+        route_snapshot = self._route_panel_state()
+        if self._route_panel.visible and route_snapshot != self._route_panel_snapshot:
+            self._route_panel.rebuild(self.game._game_state)
+            self._route_panel_snapshot = route_snapshot
+        elif not self._route_panel.visible:
+            self._route_panel_snapshot = None
 
         # Rebuild finances panel when visible
         if self._finances_panel.visible and self._finances_dirty:
@@ -453,14 +514,28 @@ class PlayState(State):
         else:
             self._route_selected_stops.append(occ)
             count = len(self._route_selected_stops)
+            action_hint = "save" if self._route_edit_target is not None else "confirm"
             self.game._window.show_feedback_label(
-                f"Stop {count} selected — right-click or Enter to confirm"
+                f"Stop {count} selected — right-click or Enter to {action_hint}"
             )
 
     def _route_build_confirm(self) -> None:
-        """Create a route from the selected stops."""
+        """Create a route or confirm edits for the selected route."""
         if len(self._route_selected_stops) < 2:
             self.game._window.show_feedback_label("Need at least 2 stops")
+            return
+
+        if self._route_edit_target is not None:
+            ok, msg = self.game._game_state.update_route(
+                self._route_edit_target,
+                self._route_selected_stops,
+            )
+            route_id = self._route_edit_target.id
+            if ok:
+                self._finish_route_edit()
+                self.game._window.show_feedback_label(f"Route #{route_id} updated!")
+            else:
+                self.game._window.show_feedback_label(msg)
             return
 
         route, msg = self.game._game_state.create_route(self._route_selected_stops)
@@ -468,16 +543,26 @@ class PlayState(State):
             self.game._window.show_feedback_label(msg)
         else:
             self.game._window.show_feedback_label(f"Route #{route.id} created!")
+            self._route_panel_snapshot = None
         self._route_selected_stops.clear()
 
-    def _handle_panel_buttons(self, ui_element) -> None:
-        """Handle button presses from vehicle shop and fleet panels."""
+    def _handle_panel_buttons(self, ui_element) -> bool:
+        """Handle button presses from route, vehicle shop, and fleet panels."""
+        result = self._route_panel.handle_button(ui_element)
+        if result is not None:
+            action, route = result
+            if action == "modify":
+                self._begin_route_edit(route)
+            elif action == "delete":
+                self._show_route_delete_confirmation(route)
+            return True
+
         # Vehicle shop: buy a vehicle
         result = self._vehicle_shop.handle_button(ui_element)
         if result is not None:
             vtype, category = result
             self._buy_vehicle(vtype, category)
-            return
+            return True
 
         # Fleet panel: stop/resume/sell
         result = self._fleet_panel.handle_button(ui_element)
@@ -490,9 +575,12 @@ class PlayState(State):
             elif action == "sell":
                 ok, msg = self.game._game_state.sell_vehicle(vehicle)
             else:
-                return
+                return True
             self.game._window.show_feedback_label(msg)
             self._fleet_dirty = True
+            return True
+
+        return False
 
     def _buy_vehicle(self, vtype, category: str) -> None:
         """Purchase a vehicle of the given type."""
@@ -508,6 +596,101 @@ class PlayState(State):
         self.game._window.show_feedback_label(msg)
         if ok:
             self._fleet_dirty = True
+
+    def _route_panel_state(self) -> tuple[tuple[int, int, int], ...]:
+        return tuple(
+            (
+                route.id,
+                len(route.stops),
+                self.game._game_state.get_route_vehicle_count(route),
+            )
+            for route in self.game._game_state.routes
+        )
+
+    def _begin_route_edit(self, route) -> None:
+        if self._route_delete_dialog is not None:
+            return
+        if self._route_edit_target is route:
+            return
+        if self._route_edit_target is not None and self._route_edit_target is not route:
+            self.game._window.show_feedback_label("Finish the current route edit first")
+            return
+
+        self._route_edit_target = route
+        self._route_selected_stops = list(route.stops)
+        self._route_edit_previous_mode = self.game._window.mode
+        self.game._window.set_mode(GameMode.ROUTE_BUILD)
+        self._show_routes = True
+        self.game._window.show_feedback_label(
+            f"Editing Route #{route.id} — click stops, Enter to save, Escape to cancel",
+            2.0,
+        )
+
+    def _finish_route_edit(self) -> None:
+        previous_mode = self._route_edit_previous_mode
+        self._route_edit_target = None
+        self._route_edit_previous_mode = None
+        self._route_selected_stops.clear()
+        self._route_panel_snapshot = None
+        self.game._window.set_mode(
+            previous_mode if previous_mode is not None else GameMode.NORMAL
+        )
+
+    def _cancel_route_edit(self) -> None:
+        route = self._route_edit_target
+        self._finish_route_edit()
+        if route is not None:
+            self.game._window.show_feedback_label(f"Route #{route.id} edit cancelled")
+
+    def _show_route_delete_confirmation(self, route) -> None:
+        if self._route_edit_target is not None:
+            self.game._window.show_feedback_label("Finish the current route edit first")
+            return
+        if self._route_delete_dialog is not None:
+            return
+
+        self._pending_route_delete = route
+        self._route_delete_dialog = pygame_gui.windows.UIConfirmationDialog(
+            rect=self._route_dialog_rect(),
+            action_long_desc=(
+                f"Delete Route #{route.id}? All assigned vehicles will become idle."
+            ),
+            manager=self._ui_mgr,
+            window_title="Delete Route",
+            action_short_name="Delete",
+        )
+
+    def _confirm_route_delete(self) -> None:
+        route = self._pending_route_delete
+        self._clear_route_delete_confirmation()
+        if route is None:
+            return
+
+        self.game._game_state.delete_route(route)
+        self._fleet_dirty = True
+        self._route_panel_snapshot = None
+        self.game._window.show_feedback_label(f"Route #{route.id} deleted")
+
+    def _dismiss_route_delete_confirmation(self) -> None:
+        if self._route_delete_dialog is None:
+            return
+        self._route_delete_dialog.kill()
+        self._clear_route_delete_confirmation()
+
+    def _clear_route_delete_confirmation(self) -> None:
+        self._route_delete_dialog = None
+        self._pending_route_delete = None
+
+    def _route_dialog_rect(self) -> pygame.Rect:
+        width, height = self.game._window._screen.get_size()
+        dialog_width = min(420, max(320, width - 80))
+        dialog_height = 220
+        return pygame.Rect(
+            (width - dialog_width) // 2,
+            (height - dialog_height) // 2,
+            dialog_width,
+            dialog_height,
+        )
 
     ROUTE_COLORS = [
         (255, 200, 50),   # yellow

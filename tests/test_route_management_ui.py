@@ -3,11 +3,13 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+import pygame_gui
 
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
 from src.ui.game_mode import GameMode
+from src.ui.route_panel import RoutePanel
 from tests.helpers import make_mock_surface
 
 
@@ -138,3 +140,28 @@ class TestRouteSelectionState:
         stops = [stop_a, stop_b]
         stops.clear()
         assert len(stops) == 0
+
+
+class TestRoutePanel:
+    def test_panel_lists_routes_and_exposes_buttons(self):
+        game_map = _make_flat_map()
+        state = GameState(game_map=game_map)
+        stop_a = _make_stop(0, 0)
+        stop_b = _make_stop(5, 0)
+        stop_c = _make_stop(0, 5)
+        game_map.get_tile(0, 0).set_content(stop_a)
+        game_map.get_tile(5, 0).set_content(stop_b)
+        game_map.get_tile(0, 5).set_content(stop_c)
+        route_one, _ = state.create_route([stop_a, stop_b])
+        route_two, _ = state.create_route([stop_a, stop_c])
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = RoutePanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild(state)
+
+        assert len(panel._route_rows) == 2
+        modify_action = panel.handle_button(panel._route_rows[0]["modify_btn"])
+        delete_action = panel.handle_button(panel._route_rows[1]["delete_btn"])
+        assert modify_action == ("modify", route_one)
+        assert delete_action == ("delete", route_two)
