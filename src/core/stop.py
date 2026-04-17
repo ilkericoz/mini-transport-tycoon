@@ -77,8 +77,12 @@ class Stop(TileContent):
             return None
 
         cargo = vehicle.unload()
-        if hasattr(self._neighbour_object, "receive_cargo"):
-            self._neighbour_object.receive_cargo(cargo)
-        elif hasattr(self._neighbour_object, "add"):
-            self._neighbour_object.add(cargo)
+        neighbour = self._neighbour_object
+
+        if hasattr(neighbour, "receive_cargo"):
+            neighbour.receive_cargo(cargo)
+        elif hasattr(neighbour, "storage"):
+            key = CARGO_CLASS_TO_KEY.get(type(cargo))
+            if key is not None:
+                neighbour.storage[key] = neighbour.storage.get(key, 0.0) + cargo.amount
         return cargo
