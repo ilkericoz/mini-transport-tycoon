@@ -31,6 +31,7 @@ class Persistence:
         path = Path(filepath)
         with sqlite3.connect(path) as connection:
             connection.row_factory = sqlite3.Row
+            self._create_schema(connection)
             self._migrate_schema(connection)
             state_row = connection.execute(
                 """
@@ -42,6 +43,8 @@ class Persistence:
                     running,
                     speed,
                     is_over,
+                    elapsed_game_time,
+                    tick_count,
                     map_width,
                     map_height,
                     cities_json,
@@ -70,6 +73,8 @@ class Persistence:
             "running": bool(state_row["running"]),
             "speed": state_row["speed"],
             "is_over": bool(state_row["is_over"]),
+            "elapsed_game_time": float(state_row["elapsed_game_time"]),
+            "tick_count": int(state_row["tick_count"]),
             "map": {
                 "width": int(state_row["map_width"]),
                 "height": int(state_row["map_height"]),
@@ -130,6 +135,20 @@ class Persistence:
             );
             """
         )
+        Persistence._ensure_game_state_columns(connection)
+
+    @staticmethod
+    def _ensure_game_state_columns(connection: sqlite3.Connection) -> None:
+        existing_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(game_state)")
+        }
+        required_columns = {
+            "elapsed_game_time": "elapsed_game_time REAL NOT NULL DEFAULT 0",
+            "tick_count": "tick_count INTEGER NOT NULL DEFAULT 0",
+        }
+        for column_name, column_sql in required_columns.items():
+            if column_name not in existing_columns:
+                connection.execute(f"ALTER TABLE game_state ADD COLUMN {column_sql}")
 
     @staticmethod
     def _replace_game_state(
@@ -150,11 +169,13 @@ class Persistence:
                 running,
                 speed,
                 is_over,
+                elapsed_game_time,
+                tick_count,
                 map_width,
                 map_height,
                 cities_json,
                 facilities_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 1,
@@ -165,6 +186,8 @@ class Persistence:
                 int(bool(payload["running"])),
                 payload["speed"],
                 int(bool(payload["is_over"])),
+                payload["elapsed_game_time"],
+                payload["tick_count"],
                 map_payload["width"],
                 map_payload["height"],
                 json.dumps(map_payload.get("cities", [])),

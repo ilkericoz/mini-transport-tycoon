@@ -36,8 +36,10 @@ class GameState:
         Steel: 8,
     }
     CITY_IDLE_GROWTH_FACTOR = 0.05
-    LOW_FUNDS_THRESHOLD = 500
-    CRITICAL_FUNDS_THRESHOLD = 200
+    LOW_FUNDS_THRESHOLD = 1_000
+    CRITICAL_FUNDS_THRESHOLD = 500
+    CLOCK_START_HOUR = 8
+    CLOCK_MINUTES_PER_SECOND = 1
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
@@ -61,6 +63,8 @@ class GameState:
         running: bool = True,
         speed: SpeedType = SpeedType.NORMAL,
         is_over: bool = False,
+        elapsed_game_time: float = 0.0,
+        tick_count: int = 0,
     ) -> None:
         self._map = game_map if game_map is not None else Map(width=0, height=0)
         self._terrain = terrain if terrain is not None else Terrain(self._map)
@@ -78,6 +82,8 @@ class GameState:
         self._running = running
         self._speed = SpeedType(speed)
         self._is_over = is_over
+        self._elapsed_game_time = float(elapsed_game_time)
+        self._tick_count = int(tick_count)
         self._low_funds_warned = False
 
         # Financial tracking
@@ -151,6 +157,33 @@ class GameState:
     def is_over(self) -> bool:
         return self._is_over
 
+    @property
+    def elapsed_game_time(self) -> float:
+        return self._elapsed_game_time
+
+    @property
+    def tick_count(self) -> int:
+        return self._tick_count
+
+    @property
+    def active_route_count(self) -> int:
+        return sum(
+            1 for route in self._routes if self.get_route_vehicle_count(route) > 0
+        )
+
+    @property
+    def formatted_game_time(self) -> str:
+        total_minutes = max(
+            0,
+            int(self._elapsed_game_time * self.CLOCK_MINUTES_PER_SECOND),
+        )
+        total_clock_minutes = total_minutes + self.CLOCK_START_HOUR * 60
+        day = total_clock_minutes // (24 * 60) + 1
+        minutes_of_day = total_clock_minutes % (24 * 60)
+        hour = minutes_of_day // 60
+        minute = minutes_of_day % 60
+        return f"Day {day}  {hour:02d}:{minute:02d}"
+
     def run(self) -> None:
         """Resume the game loop unless the game is already over."""
         if not self._is_over:
@@ -173,6 +206,9 @@ class GameState:
         game_speed = float(delta_time) * self._SPEED_MULTIPLIERS[self._speed]
         if game_speed <= 0:
             return
+
+        self._tick_count += 1
+        self._elapsed_game_time += game_speed
 
         occupancy = self._build_occupancy_snapshot()
         for vehicle in self._owned_vehicles:
@@ -834,6 +870,8 @@ class GameState:
             "running": self._running,
             "speed": self._speed.name,
             "is_over": self._is_over,
+            "elapsed_game_time": self._elapsed_game_time,
+            "tick_count": self._tick_count,
             "map": self._serialize_map(self._map),
         }
 
@@ -849,6 +887,8 @@ class GameState:
             running=bool(payload.get("running", True)),
             speed=SpeedType[payload.get("speed", SpeedType.NORMAL.name)],
             is_over=bool(payload.get("is_over", False)),
+            elapsed_game_time=float(payload.get("elapsed_game_time", 0.0)),
+            tick_count=int(payload.get("tick_count", 0)),
         )
 
     @property

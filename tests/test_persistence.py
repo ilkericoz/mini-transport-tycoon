@@ -28,6 +28,8 @@ class TestPersistence:
             built_roads=[[1, 0]],
             demands=["passengers"],
             speed=SpeedType.FAST,
+            elapsed_game_time=27.0,
+            tick_count=6,
         )
         persistence = Persistence()
 
@@ -38,6 +40,8 @@ class TestPersistence:
         assert filepath.exists()
         assert loaded_state.player_capital == 4200
         assert loaded_state.speed == SpeedType.FAST
+        assert loaded_state.elapsed_game_time == 27.0
+        assert loaded_state.tick_count == 6
         assert loaded_state.built_roads == [[1, 0]]
         assert loaded_tile is not None
         assert loaded_tile.height == 2.0
@@ -61,14 +65,18 @@ class TestPersistence:
                 )
             }
             saved_state = connection.execute(
-                "SELECT player_capital, map_width, map_height FROM game_state WHERE id = 1"
+                """
+                SELECT player_capital, elapsed_game_time, tick_count, map_width, map_height
+                FROM game_state
+                WHERE id = 1
+                """
             ).fetchone()
             tile_count = connection.execute(
                 "SELECT COUNT(*) FROM tile WHERE game_state_id = 1"
             ).fetchone()[0]
 
         assert {"game_state", "tile"}.issubset(table_names)
-        assert saved_state == (GameState.INITIAL_CAPITAL, 2, 2)
+        assert saved_state == (GameState.INITIAL_CAPITAL, 0.0, 0, 2, 2)
         assert tile_count == 4
 
     def test_round_trip_restores_cities_and_facilities(self, tmp_path):

@@ -57,6 +57,8 @@ class TestGameState:
         assert state.speed == SpeedType.NORMAL
         assert state.running is True
         assert state.is_over is False
+        assert state.tick_count == 0
+        assert state.formatted_game_time == "Day 1  08:00"
         assert state.game_map.width == 0
 
     def test_spend_deducts_capital_when_funds_are_available(self):
@@ -121,6 +123,15 @@ class TestGameState:
 
         assert vehicle.travel_calls == []
 
+    def test_tick_tracks_elapsed_game_time_and_tick_count(self):
+        state = GameState(speed=SpeedType.FAST)
+
+        state.tick(0.5)
+
+        assert state.elapsed_game_time == pytest.approx(1.0)
+        assert state.tick_count == 1
+        assert state.formatted_game_time == "Day 1  08:01"
+
     def test_to_dict_serializes_map_state(self):
         game_map = _make_map()
         tile = game_map.get_tile(1, 1)
@@ -133,6 +144,8 @@ class TestGameState:
             player_capital=1250,
             built_roads=[[1, 1]],
             demands=["steel"],
+            elapsed_game_time=17.5,
+            tick_count=12,
         )
 
         payload = state.to_dict()
@@ -140,6 +153,8 @@ class TestGameState:
         assert payload["player_capital"] == 1250
         assert payload["built_roads"] == [[1, 1]]
         assert payload["speed"] == "NORMAL"
+        assert payload["elapsed_game_time"] == pytest.approx(17.5)
+        assert payload["tick_count"] == 12
         assert payload["map"]["width"] == 3
         assert payload["map"]["tiles"][1][1]["has_road"] is True
         assert payload["map"]["tiles"][1][1]["occupant"]["type"] == "Plain"
@@ -153,6 +168,8 @@ class TestGameState:
             "running": False,
             "speed": "VERY_FAST",
             "is_over": False,
+            "elapsed_game_time": 32.0,
+            "tick_count": 9,
             "map": {
                 "width": 2,
                 "height": 1,
@@ -183,6 +200,9 @@ class TestGameState:
         assert state.player_capital == 900
         assert state.running is False
         assert state.speed == SpeedType.VERY_FAST
+        assert state.elapsed_game_time == pytest.approx(32.0)
+        assert state.tick_count == 9
+        assert state.formatted_game_time == "Day 1  08:32"
         assert tile is not None
         assert tile.has_road is True
         assert isinstance(tile.occupant, Plain)
