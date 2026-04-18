@@ -179,8 +179,7 @@ class GameState:
                 continue
             if not self._can_vehicle_enter_target(vehicle, occupancy):
                 continue
-            slope_factor = self._get_slope_factor(vehicle)
-            vehicle.travel(game_speed * slope_factor)
+            vehicle.travel(game_speed)
             if getattr(vehicle, '_just_arrived', False):
                 self._handle_stop_arrival(vehicle)
 
@@ -196,8 +195,6 @@ class GameState:
             self._production_accumulator -= self.PRODUCTION_INTERVAL
             self._tick_supply_demand()
             self._tick_city_growth()
-
-    HILL_SLOWDOWN_FACTOR = 0.15  # 15% speed loss per height level uphill
 
     MAX_VEHICLES_PER_TILE = 2
 
@@ -273,24 +270,18 @@ class GameState:
 
     def _get_slope_factor(self, vehicle) -> float:
         """Return a speed multiplier (0..1] based on uphill slope."""
-        if self._map is None:
+        if self._map is None or not hasattr(vehicle, "_next_target"):
             return 1.0
         route = getattr(vehicle, "_route", None)
-        if route is None or not route.stops:
+        if route is None or not getattr(route, "stops", None):
             return 1.0
-        route_index = getattr(vehicle, "_route_index", 0)
-        next_stop = route.get_next_stop(route_index)
-        if next_stop is None:
+        target, _ = vehicle._next_target()
+        if target is None:
             return 1.0
-        vx, vy = vehicle._current_position
-        cur_tile = self._map.get_tile(int(vx), int(vy))
-        dst_tile = self._map.get_tile(int(next_stop.x), int(next_stop.y))
-        if cur_tile is None or dst_tile is None:
-            return 1.0
-        height_diff = dst_tile.height - cur_tile.height
-        if height_diff <= 0:
-            return 1.0  # downhill or flat — no penalty
-        return max(0.3, 1.0 - height_diff * self.HILL_SLOWDOWN_FACTOR)
+        slope_for_step = getattr(vehicle, "slope_factor_for_step", None)
+        if callable(slope_for_step):
+            return slope_for_step(self._map, vehicle._current_position, target)
+        return 1.0
 
     # ── Stop management ──────────────────────────────────────────
 
