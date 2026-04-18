@@ -3,8 +3,10 @@ from src.core.vehicle import Vehicle
 
 
 class Bus(Vehicle):
-    def __init__(self, direction, current_position, vehicle_type: BusType, cargo_type=object):
+    def __init__(self, direction, current_position, vehicle_type: BusType, cargo_type=None):
         vt = vehicle_type
+        if cargo_type is None:
+            cargo_type = vt.cargo_class
         super().__init__(
             speed=vt.speed, maintenance_cost=vt.maintenance_cost,
             capacity=vt.capacity, direction=direction,
