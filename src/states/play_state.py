@@ -43,10 +43,10 @@ class PlayState(State):
         self._fleet_panel = FleetPanel(ui_mgr, (screen_w, screen_h))
         self._fleet_dirty = True
         self._route_panel = RoutePanel(ui_mgr, (screen_w, screen_h))
-        self._inspect_panel = InspectPanel(ui_mgr)
+        self._inspect_panel = InspectPanel(ui_mgr, self.game._game_state)
         self._finances_panel = FinancesPanel(ui_mgr, (screen_w, screen_h))
         self._finances_dirty = False
-        self._hover_tooltip = HoverTooltip(self.game._map)
+        self._hover_tooltip = HoverTooltip(self.game._map, self.game._game_state)
 
         # Panel toggle buttons in the top-right — rebuilt on resize.
         self._ui_mgr = ui_mgr

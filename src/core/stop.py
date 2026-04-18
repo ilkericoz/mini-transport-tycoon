@@ -65,6 +65,11 @@ class Stop(TileContent):
             return None
 
         amount = self.take_cargo(key, capacity)
+        remaining_capacity = max(0.0, capacity - amount)
+        if remaining_capacity > 0:
+            take_output_cargo = getattr(self._neighbour_object, "take_output_cargo", None)
+            if callable(take_output_cargo):
+                amount += take_output_cargo(key, remaining_capacity)
         if amount <= 0:
             return None
 

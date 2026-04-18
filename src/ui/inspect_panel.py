@@ -5,6 +5,8 @@ from __future__ import annotations
 import pygame
 import pygame_gui
 
+from src.core.game_state import GameState
+
 
 class InspectPanel:
     """Floating info panel displayed when clicking entities in SELECT mode."""
@@ -13,8 +15,13 @@ class InspectPanel:
     PADDING = 8
     LINE_HEIGHT = 22
 
-    def __init__(self, manager: pygame_gui.UIManager) -> None:
+    def __init__(
+        self,
+        manager: pygame_gui.UIManager,
+        game_state: GameState | None = None,
+    ) -> None:
         self._manager = manager
+        self._game_state = game_state
         self._panel = None
         self._elements: list = []
 
@@ -43,15 +50,17 @@ class InspectPanel:
         lines = [
             f"Facility: {ftype}",
             f"Name: {facility.name}",
+            f"Status: {'Active' if facility.can_produce() else 'Idle'}",
+            f"Output waiting: {self._facility_output_waiting(facility):.1f}",
         ]
 
         # Production info
-        prod = facility._PRODUCTION.get(facility.facility_type, {})
+        prod = facility.produces()
         if prod:
             prod_str = ", ".join(f"{k.replace('_',' ').title()}" for k in prod)
             lines.append(f"Produces: {prod_str}")
 
-        consumes = facility._CONSUMES.get(facility.facility_type, {})
+        consumes = facility.consumes()
         if consumes:
             cons_str = ", ".join(f"{k.replace('_',' ').title()}" for k in consumes)
             lines.append(f"Consumes: {cons_str}")
@@ -64,6 +73,11 @@ class InspectPanel:
             lines.append("Storage: empty")
 
         self._build(lines, screen_pos, screen_size)
+
+    def _facility_output_waiting(self, facility) -> float:
+        if self._game_state is not None:
+            return self._game_state.get_facility_output_waiting(facility)
+        return facility.output_stockpile()
 
     def show_stop(self, stop, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
         lines = [

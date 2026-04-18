@@ -55,8 +55,17 @@ class GameWindow:
         self._sprite_manager.load_sheet("farm", "game/assets/images/farm.png", 92, 92)
         self._sprite_manager.load_sheet("mine", "game/assets/images/mine.png", 92, 92)
         self._sprite_manager.load_sheet("stop", "game/assets/images/stop.png", 46, 48)
+        self._sprite_manager.load_sheet("bus_small", "game/assets/images/bus_small.png", 100, 100)
+        self._sprite_manager.load_sheet("rice_small", "game/assets/images/rice_small.png", 100, 100)
+        self._sprite_manager.load_sheet("iron_small", "game/assets/images/iron_small.png", 100, 100)
+        self._sprite_manager.load_sheet("steel_small", "game/assets/images/steel_small.png", 100, 100)
 
-        self._renderer = MapRenderer(game_map, self._sprite_manager, terrain)
+        self._renderer = MapRenderer(
+            game_map,
+            self._sprite_manager,
+            terrain,
+            game_state=game_state,
+        )
         self._camera = Camera(
             map_width_px=game_map.width * MapRenderer.TILE_SIZE,
             map_height_px=game_map.height * MapRenderer.TILE_SIZE,
