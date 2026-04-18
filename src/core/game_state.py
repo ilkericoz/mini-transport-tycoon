@@ -27,6 +27,7 @@ class GameState:
     TERRAFORM_LOWER_COST = 100
     VEHICLE_SELL_RATIO = 0.5  # sell back at 50% of purchase price
     PRODUCTION_INTERVAL = 5.0   # seconds of game-time between production ticks
+    VEHICLE_MAINTENANCE_INTERVAL = 5.0  # seconds of game-time between upkeep ticks
     SUPPLY_RADIUS = 4            # Chebyshev distance for stop-to-facility proximity
     DELIVERY_RATES = {
         Passenger: 5,
@@ -73,6 +74,7 @@ class GameState:
         self._demands = list(demands or [])
         self._stops: list[Stop] = []
         self._production_accumulator: float = 0.0
+        self._maintenance_accumulator: float = 0.0
         self._running = running
         self._speed = SpeedType(speed)
         self._is_over = is_over
@@ -182,7 +184,14 @@ class GameState:
             if getattr(vehicle, '_just_arrived', False):
                 self._handle_stop_arrival(vehicle)
 
+        self._maintenance_accumulator += game_speed
         self._production_accumulator += game_speed
+        while self._maintenance_accumulator >= self.VEHICLE_MAINTENANCE_INTERVAL:
+            self._maintenance_accumulator -= self.VEHICLE_MAINTENANCE_INTERVAL
+            self._charge_vehicle_maintenance()
+            if self._is_over:
+                return
+
         while self._production_accumulator >= self.PRODUCTION_INTERVAL:
             self._production_accumulator -= self.PRODUCTION_INTERVAL
             self._tick_supply_demand()
@@ -389,6 +398,17 @@ class GameState:
     def total_expenses(self) -> float:
         return self._total_expenses
 
+    @property
+    def recurring_vehicle_maintenance(self) -> float:
+        return sum(
+            getattr(vehicle, "_maintenance_cost", 0.0)
+            for vehicle in self._owned_vehicles
+        )
+
+    @property
+    def vehicle_maintenance_interval(self) -> float:
+        return self.VEHICLE_MAINTENANCE_INTERVAL
+
     def _record_expense(self, category: str, amount: float) -> None:
         self._expense_log[category] = self._expense_log.get(category, 0) + amount
         self._total_expenses += amount
@@ -396,6 +416,21 @@ class GameState:
     def _record_income(self, category: str, amount: float) -> None:
         self._income_log[category] = self._income_log.get(category, 0) + amount
         self._total_income += amount
+
+    def _charge_vehicle_maintenance(self) -> float:
+        """Deduct one upkeep cycle for all owned vehicles.
+
+        Maintenance applies to the whole fleet, including idle vehicles, and
+        can drive the player into bankruptcy.
+        """
+        total = self.recurring_vehicle_maintenance
+        if total <= 0:
+            return 0.0
+
+        self._player_capital -= total
+        self._record_expense("vehicle maintenance", total)
+        self._check_bankruptcy()
+        return total
 
     def spend(self, amount: int, category: str = "other") -> bool:
         """Try to deduct money from the player's capital."""

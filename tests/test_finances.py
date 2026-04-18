@@ -1,10 +1,14 @@
 """Tests for financial tracking in GameState."""
 
+from types import SimpleNamespace
+
 import pytest
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.terrain import Terrain
 from src.core.tile import Tile
+from src.core.vehicle_state import VehicleState
+from src.ui.finances_panel import FinancesPanel
 
 
 def _make_gs(capital=10000):
@@ -88,3 +92,38 @@ class TestFinancialTracking:
         result = gs.spend(100, "road construction")
         assert result is False
         assert gs.total_expenses == 0
+
+    def test_vehicle_maintenance_reduces_balance_every_interval(self):
+        vehicle = SimpleNamespace(
+            _state=VehicleState.IN_GARAGE,
+            _maintenance_cost=7,
+        )
+        gs = _make_gs(capital=1000)
+        gs.owned_vehicles.append(vehicle)
+
+        tick_count = int(GameState.VEHICLE_MAINTENANCE_INTERVAL) * 3
+        for _ in range(tick_count):
+            gs.tick(1.0)
+
+        assert gs.player_capital == 1000 - 21
+        assert gs.expense_log["vehicle maintenance"] == 21
+        assert gs.total_expenses == 21
+
+    def test_finances_panel_shows_recurring_vehicle_maintenance_line(self):
+        vehicle = SimpleNamespace(
+            _state=VehicleState.IN_GARAGE,
+            _maintenance_cost=9,
+        )
+        gs = _make_gs()
+        gs.owned_vehicles.append(vehicle)
+
+        panel = FinancesPanel(manager=None, screen_size=(1024, 768))
+        lines = panel._build_lines(gs)
+        texts = [text for text, _ in lines]
+
+        assert any(
+            "Recurring Maintenance" in text
+            and "every 5s" in text
+            and "$9" in text
+            for text in texts
+        )

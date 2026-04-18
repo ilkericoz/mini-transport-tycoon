@@ -1,8 +1,11 @@
 """Tests for low funds warning — issue #73."""
 
+from types import SimpleNamespace
+
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
+from src.core.vehicle_state import VehicleState
 
 
 def _make_state(capital=10000):
@@ -74,3 +77,16 @@ class TestLowFundsWarning:
 
         state._player_capital = 499
         assert state.is_low_funds
+
+    def test_idle_vehicle_maintenance_can_trigger_bankruptcy(self):
+        vehicle = SimpleNamespace(
+            _state=VehicleState.IN_GARAGE,
+            _maintenance_cost=6,
+        )
+        state = _make_state(capital=5)
+        state.owned_vehicles.append(vehicle)
+
+        state.tick(GameState.VEHICLE_MAINTENANCE_INTERVAL)
+
+        assert state.player_capital == -1
+        assert state.is_over

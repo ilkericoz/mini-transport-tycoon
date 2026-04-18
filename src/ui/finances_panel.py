@@ -108,6 +108,12 @@ class FinancesPanel:
 
         # Expenses
         lines.append(("EXPENSES", "header"))
+        lines.append((
+            "  Recurring Maintenance "
+            f"(every {game_state.vehicle_maintenance_interval:g}s): "
+            f"${game_state.recurring_vehicle_maintenance:,.0f}",
+            "expense",
+        ))
         if game_state.expense_log:
             for cat, amount in sorted(game_state.expense_log.items()):
                 label = cat.replace("_", " ").title()
