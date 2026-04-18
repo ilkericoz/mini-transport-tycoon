@@ -767,7 +767,9 @@ class MapRenderer:
         width: int,
     ) -> None:
         font = self._get_small_font()
-        text_value = self._format_amount_label(facility.output_stockpile())
+        text_value = self._format_amount_label(
+            self._facility_output_waiting(facility)
+        )
         text_color = self._facility_output_color(facility)
         label = font.render(text_value, True, text_color)
         badge_w = max(18, label.get_width() + 8)
@@ -879,6 +881,11 @@ class MapRenderer:
             outputs = tuple(facility_or_cargo.produces())
             cargo_key = outputs[0] if outputs else ""
         return self.CARGO_KEY_COLORS.get(cargo_key, self.FACILITY_BADGE_TEXT)
+
+    def _facility_output_waiting(self, facility) -> float:
+        if self._game_state is not None:
+            return self._game_state.get_facility_output_waiting(facility)
+        return facility.output_stockpile()
 
     @staticmethod
     def _format_amount_label(amount: float, *, hide_one: bool = False) -> str:

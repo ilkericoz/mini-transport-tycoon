@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import pygame
 
+from src.core.game_state import GameState
 from src.core.map import Map, CityData, FacilityData
 from src.core.stop import Stop
 
@@ -21,8 +22,9 @@ class HoverTooltip:
     PADDING = 6
     LINE_SPACING = 2
 
-    def __init__(self, game_map: Map) -> None:
+    def __init__(self, game_map: Map, game_state: GameState | None = None) -> None:
         self._map = game_map
+        self._game_state = game_state
         self._font = pygame.font.SysFont("consolas", 13)
         self._header_font = pygame.font.SysFont("consolas", 14, bold=True)
 
@@ -79,7 +81,7 @@ class HoverTooltip:
             f"Status:   {'Active' if facility.can_produce() else 'Idle'}",
             False,
         ))
-        lines.append((f"Output:   {facility.output_stockpile():.1f}", False))
+        lines.append((f"Output:   {self._facility_output_waiting(facility):.1f}", False))
 
         if facility.storage:
             nonzero = [(k, v) for k, v in facility.storage.items() if v > 0.05]
@@ -91,6 +93,11 @@ class HoverTooltip:
                     )
 
         return lines
+
+    def _facility_output_waiting(self, facility: FacilityData) -> float:
+        if self._game_state is not None:
+            return self._game_state.get_facility_output_waiting(facility)
+        return facility.output_stockpile()
 
     def _city_lines(self, city: CityData) -> list[tuple[str, bool]]:
         lines: list[tuple[str, bool]] = [(f"City — {city.name}", True)]

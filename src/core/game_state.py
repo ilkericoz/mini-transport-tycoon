@@ -303,11 +303,27 @@ class GameState:
         for facility in self._map.facilities:
             if facility.produce():
                 facility.trigger_completion_pulse()
+            self._push_facility_goods_to_stops(facility)
 
         for city in self._map.cities:
             passengers = city.generate_passengers()
             if passengers > 0:
                 self._push_passengers_to_stops(city, passengers)
+
+    def _push_facility_goods_to_stops(self, facility: FacilityData) -> None:
+        nearby = self._get_nearby_stops_for_location(facility)
+        if not nearby:
+            return
+
+        for cargo_type in facility.produces():
+            amount = facility.storage.get(cargo_type, 0.0)
+            if amount <= 0:
+                continue
+
+            per_stop = amount / len(nearby)
+            for stop in nearby:
+                stop.add_cargo(cargo_type, per_stop)
+            facility.storage[cargo_type] = 0.0
 
     def _push_passengers_to_stops(self, city: CityData, passengers: float) -> None:
         nearby = self._get_nearby_stops_for_location(city)
@@ -367,6 +383,17 @@ class GameState:
             return
         for facility in self._map.facilities:
             facility.tick_visual_feedback(delta_time)
+
+    def get_facility_output_waiting(self, facility: FacilityData) -> float:
+        total = facility.output_stockpile()
+        output_keys = tuple(facility.produces())
+        if not output_keys:
+            return total
+
+        for stop in self._get_nearby_stops_for_location(facility):
+            for cargo_type in output_keys:
+                total += stop.inventory.get(cargo_type, 0.0)
+        return total
 
     @property
     def production_cycle_progress(self) -> float:
