@@ -4,7 +4,7 @@ import sqlite3
 
 from src.core.speed_type import SpeedType
 from src.core.game_state import GameState
-from src.core.map import Map
+from src.core.map import CityData, FacilityData, Map
 from src.core.tile import Tile
 from src.infra.persistence import Persistence
 
@@ -70,3 +70,36 @@ class TestPersistence:
         assert {"game_state", "tile"}.issubset(table_names)
         assert saved_state == (GameState.INITIAL_CAPITAL, 2, 2)
         assert tile_count == 4
+
+    def test_round_trip_restores_cities_and_facilities(self, tmp_path):
+        filepath = tmp_path / "savegame.sqlite"
+        game_map = _make_map()
+        city = CityData(x=0, y=0, rows=2, cols=2, name="Ankara", population=1200, demand=500)
+        city._waiting_passengers = 3.5
+        city._expanded_tiles = {(2, 1)}
+        city._recent_traffic = 0.7
+        city._expansion_progress = 0.4
+        game_map._cities.append(city)
+        game_map._facilities.append(
+            FacilityData(
+                x=1, y=1, rows=1, cols=1, name="Farm", facility_type="farm",
+                demand=40, storage={"rice": 2.0},
+            )
+        )
+        state = GameState(game_map=game_map)
+
+        Persistence().save_state(state, str(filepath))
+        loaded = Persistence().load_state(str(filepath))
+
+        assert len(loaded.game_map.cities) == 1
+        loaded_city = loaded.game_map.cities[0]
+        assert loaded_city.name == "Ankara"
+        assert loaded_city.population == 1200
+        assert loaded_city.demand == 500
+        assert loaded_city._waiting_passengers == 3.5
+        assert (2, 1) in loaded_city._expanded_tiles
+
+        assert len(loaded.game_map.facilities) == 1
+        loaded_facility = loaded.game_map.facilities[0]
+        assert loaded_facility.facility_type == "farm"
+        assert loaded_facility.storage == {"rice": 2.0}
