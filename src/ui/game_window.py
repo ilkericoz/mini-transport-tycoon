@@ -87,6 +87,8 @@ class GameWindow:
         self._create_speed_controls()
 
         self._resize_callbacks: list = []
+        self._is_fullscreen = False
+        self._windowed_size: tuple[int, int] | None = None
 
     # ── Public ──────────────────────────────────────────────────
 
@@ -104,6 +106,9 @@ class GameWindow:
 
         elif event.type == pygame.VIDEORESIZE:
             self._apply_resize(event.w, event.h)
+
+        elif event.type == pygame.KEYDOWN and event.key == pygame.K_F11:
+            self._toggle_fullscreen()
 
         elif event.type == pygame.MOUSEMOTION:
             mx, my = event.pos
@@ -132,10 +137,27 @@ class GameWindow:
         if keys[pygame.K_DOWN] or keys[pygame.K_s]:
             self._camera.move(0, speed)
 
+    def _toggle_fullscreen(self) -> None:
+        """Swap between RESIZABLE window and borderless fullscreen.
+
+        Remembers the windowed size so F11 twice round-trips back to the
+        same layout instead of leaving the player on a 1024x768 default.
+        """
+        if self._is_fullscreen:
+            w, h = self._windowed_size or (self.SCREEN_WIDTH, self.SCREEN_HEIGHT)
+            self._is_fullscreen = False
+            self._apply_resize(w, h)
+        else:
+            self._windowed_size = self._screen.get_size()
+            info = pygame.display.Info()
+            self._is_fullscreen = True
+            self._apply_resize(info.current_w, info.current_h)
+
     def _apply_resize(self, width: int, height: int) -> None:
         """Handle window resize — update screen surface, camera, and UI."""
+        flags = pygame.FULLSCREEN if self._is_fullscreen else pygame.RESIZABLE
         self._screen = pygame.display.set_mode(
-            (width, height), pygame.RESIZABLE
+            (width, height), flags
         )
         self._camera.update_screen_size(width, height)
         self._ui_manager.set_window_resolution((width, height))

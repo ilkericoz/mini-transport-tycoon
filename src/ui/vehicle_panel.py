@@ -50,6 +50,16 @@ class VehicleShopPanel:
             self._panel = None
         self._buttons.clear()
 
+    def on_resize(self, width: int, height: int) -> None:
+        """Update cached screen size and rebuild the panel if visible."""
+        self._screen_size = (width, height)
+        if self._visible:
+            if self._panel:
+                self._panel.kill()
+                self._panel = None
+            self._buttons.clear()
+            self._build()
+
     def _build(self) -> None:
         sw, sh = self._screen_size
         x = sw // 2 - self.PANEL_WIDTH // 2
@@ -137,6 +147,12 @@ class FleetPanel:
             self._panel.kill()
             self._panel = None
         self._vehicle_rows.clear()
+
+    def on_resize(self, width: int, height: int, vehicles=None) -> None:
+        """Update cached screen size and re-anchor the panel if visible."""
+        self._screen_size = (width, height)
+        if self._visible and vehicles is not None:
+            self.rebuild(vehicles)
 
     def rebuild(self, vehicles) -> None:
         """Rebuild the panel with the current vehicle list."""

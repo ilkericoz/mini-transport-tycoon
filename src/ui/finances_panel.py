@@ -41,6 +41,12 @@ class FinancesPanel:
             self._panel = None
         self._elements.clear()
 
+    def on_resize(self, width: int, height: int, game_state=None) -> None:
+        """Update cached screen size and re-center the panel if visible."""
+        self._screen_size = (width, height)
+        if self._visible and game_state is not None:
+            self.rebuild(game_state)
+
     def rebuild(self, game_state) -> None:
         """Rebuild the panel with current financial data."""
         if self._panel:
