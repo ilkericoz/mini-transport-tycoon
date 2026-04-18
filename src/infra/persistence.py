@@ -21,6 +21,7 @@ class Persistence:
         with sqlite3.connect(path) as connection:
             connection.execute("PRAGMA foreign_keys = ON")
             self._create_schema(connection)
+            self._ensure_game_state_columns(connection)
             self._replace_game_state(connection, payload)
             self._replace_tiles(connection, payload["map"]["tiles"])
             connection.commit()
@@ -30,6 +31,8 @@ class Persistence:
         path = Path(filepath)
         with sqlite3.connect(path) as connection:
             connection.row_factory = sqlite3.Row
+            self._create_schema(connection)
+            self._ensure_game_state_columns(connection)
             state_row = connection.execute(
                 """
                 SELECT
@@ -40,6 +43,8 @@ class Persistence:
                     running,
                     speed,
                     is_over,
+                    elapsed_game_seconds,
+                    tick_count,
                     map_width,
                     map_height
                 FROM game_state
@@ -66,6 +71,8 @@ class Persistence:
             "running": bool(state_row["running"]),
             "speed": state_row["speed"],
             "is_over": bool(state_row["is_over"]),
+            "elapsed_game_seconds": float(state_row["elapsed_game_seconds"]),
+            "tick_count": int(state_row["tick_count"]),
             "map": {
                 "width": int(state_row["map_width"]),
                 "height": int(state_row["map_height"]),
@@ -91,6 +98,8 @@ class Persistence:
                 running INTEGER NOT NULL,
                 speed TEXT NOT NULL,
                 is_over INTEGER NOT NULL,
+                elapsed_game_seconds REAL NOT NULL DEFAULT 0,
+                tick_count INTEGER NOT NULL DEFAULT 0,
                 map_width INTEGER NOT NULL,
                 map_height INTEGER NOT NULL
             );
@@ -107,6 +116,20 @@ class Persistence:
             );
             """
         )
+
+    @staticmethod
+    def _ensure_game_state_columns(connection: sqlite3.Connection) -> None:
+        column_rows = connection.execute("PRAGMA table_info(game_state)").fetchall()
+        existing_columns = {row[1] for row in column_rows}
+
+        if "elapsed_game_seconds" not in existing_columns:
+            connection.execute(
+                "ALTER TABLE game_state ADD COLUMN elapsed_game_seconds REAL NOT NULL DEFAULT 0"
+            )
+        if "tick_count" not in existing_columns:
+            connection.execute(
+                "ALTER TABLE game_state ADD COLUMN tick_count INTEGER NOT NULL DEFAULT 0"
+            )
 
     @staticmethod
     def _replace_game_state(
@@ -127,9 +150,11 @@ class Persistence:
                 running,
                 speed,
                 is_over,
+                elapsed_game_seconds,
+                tick_count,
                 map_width,
                 map_height
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 1,
@@ -140,6 +165,8 @@ class Persistence:
                 int(bool(payload["running"])),
                 payload["speed"],
                 int(bool(payload["is_over"])),
+                payload["elapsed_game_seconds"],
+                payload["tick_count"],
                 map_payload["width"],
                 map_payload["height"],
             ),

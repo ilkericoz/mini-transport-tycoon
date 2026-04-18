@@ -47,6 +47,11 @@ class DummyFacility(TileContent):
         super().__init__(x, y, name="facility")
 
 
+class DummyRoute:
+    def __init__(self, route_id: int) -> None:
+        self.id = route_id
+
+
 class TestGameState:
     def test_defaults(self):
         state = GameState()
@@ -121,6 +126,39 @@ class TestGameState:
 
         assert vehicle.travel_calls == []
 
+    def test_tick_tracks_elapsed_game_time_and_count(self):
+        state = GameState(speed=SpeedType.FAST)
+
+        state.tick(0.5)
+        state.tick(0.25)
+
+        assert state.elapsed_game_seconds == pytest.approx(1.5)
+        assert state.tick_count == 2
+
+    def test_formatted_game_time_rolls_over_days(self):
+        state = GameState(elapsed_game_seconds=(24 * 60 * 60) + (2 * 60 * 60) + (15 * 60))
+
+        assert state.formatted_game_time == "Day 2, 02:15"
+
+    def test_active_route_count_only_counts_traveling_vehicles(self):
+        route_one = DummyRoute(1)
+        route_two = DummyRoute(2)
+        vehicle_one = RecordingVehicle()
+        vehicle_one._route = route_one
+        vehicle_two = RecordingVehicle()
+        vehicle_two._route = route_one
+        vehicle_three = RecordingVehicle()
+        vehicle_three._route = route_two
+        vehicle_three._state = VehicleState.IN_GARAGE
+        vehicle_four = RecordingVehicle()
+        vehicle_four._route = None
+
+        state = GameState(
+            owned_vehicles=[vehicle_one, vehicle_two, vehicle_three, vehicle_four]
+        )
+
+        assert state.active_route_count == 1
+
     def test_to_dict_serializes_map_state(self):
         game_map = _make_map()
         tile = game_map.get_tile(1, 1)
@@ -133,6 +171,8 @@ class TestGameState:
             player_capital=1250,
             built_roads=[[1, 1]],
             demands=["steel"],
+            elapsed_game_seconds=90.0,
+            tick_count=6,
         )
 
         payload = state.to_dict()
@@ -140,6 +180,8 @@ class TestGameState:
         assert payload["player_capital"] == 1250
         assert payload["built_roads"] == [[1, 1]]
         assert payload["speed"] == "NORMAL"
+        assert payload["elapsed_game_seconds"] == 90.0
+        assert payload["tick_count"] == 6
         assert payload["map"]["width"] == 3
         assert payload["map"]["tiles"][1][1]["has_road"] is True
         assert payload["map"]["tiles"][1][1]["occupant"]["type"] == "Plain"
@@ -153,6 +195,8 @@ class TestGameState:
             "running": False,
             "speed": "VERY_FAST",
             "is_over": False,
+            "elapsed_game_seconds": 3600.0,
+            "tick_count": 120,
             "map": {
                 "width": 2,
                 "height": 1,
@@ -183,6 +227,9 @@ class TestGameState:
         assert state.player_capital == 900
         assert state.running is False
         assert state.speed == SpeedType.VERY_FAST
+        assert state.elapsed_game_seconds == 3600.0
+        assert state.tick_count == 120
+        assert state.formatted_game_time == "Day 1, 01:00"
         assert tile is not None
         assert tile.has_road is True
         assert isinstance(tile.occupant, Plain)

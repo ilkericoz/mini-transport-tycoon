@@ -22,12 +22,12 @@ class TestLowFundsWarning:
         assert state.check_low_funds_warning() is None
 
     def test_low_funds_detected(self):
-        state = _make_state(capital=300)
+        state = _make_state(capital=750)
         assert state.is_low_funds
         assert not state.is_critical_funds
 
     def test_critical_funds_detected(self):
-        state = _make_state(capital=100)
+        state = _make_state(capital=300)
         assert state.is_low_funds
         assert state.is_critical_funds
 
@@ -36,7 +36,7 @@ class TestLowFundsWarning:
         assert state.check_low_funds_warning() is None
 
         # Drop below threshold
-        state._player_capital = 400
+        state._player_capital = 900
         warning = state.check_low_funds_warning()
         assert warning is not None
         assert "Low funds" in warning
@@ -45,18 +45,18 @@ class TestLowFundsWarning:
         assert state.check_low_funds_warning() is None
 
     def test_warning_resets_after_recovery(self):
-        state = _make_state(capital=400)
+        state = _make_state(capital=900)
         # First warning
         assert state.check_low_funds_warning() is not None
         # No repeat
         assert state.check_low_funds_warning() is None
 
         # Recover
-        state._player_capital = 1000
+        state._player_capital = 1200
         assert state.check_low_funds_warning() is None
 
         # Drop again — should warn again
-        state._player_capital = 300
+        state._player_capital = 800
         assert state.check_low_funds_warning() is not None
 
     def test_bankruptcy_still_triggers(self):
@@ -69,8 +69,15 @@ class TestLowFundsWarning:
         assert state.is_critical_funds
 
     def test_threshold_boundary(self):
-        state = _make_state(capital=500)
+        state = _make_state(capital=1000)
         assert not state.is_low_funds  # exactly at threshold is not low
 
-        state._player_capital = 499
+        state._player_capital = 999
         assert state.is_low_funds
+
+        state._player_capital = 500
+        assert state.is_low_funds
+        assert not state.is_critical_funds
+
+        state._player_capital = 499
+        assert state.is_critical_funds

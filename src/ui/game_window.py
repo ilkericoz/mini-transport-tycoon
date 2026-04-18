@@ -27,9 +27,17 @@ class GameWindow:
     BG_COLOR = (20, 20, 30)
 
     # HUD
-    FONT_SIZE = 16
-    HUD_COLOR = (220, 220, 220)
-    HUD_BG_COLOR = (30, 30, 40, 180)
+    HUD_VALUE_FONT_SIZE = 18
+    HUD_LABEL_FONT_SIZE = 14
+    HUD_BALANCE_FONT_SIZE = 30
+    HUD_COLOR = (236, 239, 244)
+    HUD_MUTED_COLOR = (150, 160, 176)
+    HUD_BG_COLOR = (18, 22, 28, 210)
+    HUD_BORDER_COLOR = (72, 83, 97, 235)
+    HUD_DIVIDER_COLOR = (58, 68, 82, 235)
+    HUD_HEALTHY_COLOR = (132, 232, 166)
+    HUD_LOW_COLOR = (248, 214, 94)
+    HUD_CRITICAL_COLOR = (255, 106, 106)
 
     #tool panel
     BOTTOM_PANEL_HEIGHT = 50
@@ -69,7 +77,9 @@ class GameWindow:
             bottom_padding=self.BOTTOM_PANEL_HEIGHT,
         )
 
-        self._font = pygame.font.SysFont("consolas", self.FONT_SIZE)
+        self._hud_label_font = pygame.font.SysFont("consolas", self.HUD_LABEL_FONT_SIZE, bold=True)
+        self._hud_value_font = pygame.font.SysFont("consolas", self.HUD_VALUE_FONT_SIZE)
+        self._hud_balance_font = pygame.font.SysFont("consolas", self.HUD_BALANCE_FONT_SIZE, bold=True)
 
         # Tile under mouse cursor
         self._hover_tile: tuple[int, int] | None = None
@@ -225,76 +235,151 @@ class GameWindow:
     # ── Private ─────────────────────────────────────────────────
 
     def _draw_hud(self) -> None:
-        """Draw a small info overlay in the top-left corner."""
-        padding = 4
-        y_offset = 8
+        """Draw the player-facing HUD panel in the top-left corner."""
+        panel_margin = 12
+        panel_padding = 14
+        header_gap = 4
+        section_gap = 12
+        row_gap = 8
+        row_value_gap = 24
 
-        # Capital display — prominent at the top
         capital = self._game_state.player_capital
-        capital_text = f"${capital:,.0f}"
         if self._game_state.is_critical_funds:
-            capital_color = (255, 80, 80)       # red
-            capital_bg = (160, 20, 20, 200)
+            capital_color = self.HUD_CRITICAL_COLOR
         elif self._game_state.is_low_funds:
-            capital_color = (255, 220, 80)      # yellow
-            capital_bg = (120, 90, 10, 190)
+            capital_color = self.HUD_LOW_COLOR
         else:
-            capital_color = (120, 255, 120)     # green
-            capital_bg = self.HUD_BG_COLOR
+            capital_color = self.HUD_HEALTHY_COLOR
 
-        capital_surf = self._font.render(capital_text, True, capital_color)
-        bg_rect = pygame.Rect(
-            8 - padding, y_offset - padding // 2,
-            capital_surf.get_width() + padding * 2,
-            capital_surf.get_height() + padding,
+        header_label = self._hud_label_font.render("BALANCE", True, self.HUD_MUTED_COLOR)
+        balance_value = self._hud_balance_font.render(
+            f"${capital:,.0f}",
+            True,
+            capital_color,
         )
-        bg_surface = pygame.Surface(bg_rect.size, pygame.SRCALPHA)
-        bg_surface.fill(capital_bg)
-        self._screen.blit(bg_surface, bg_rect.topleft)
-        self._screen.blit(capital_surf, (8, y_offset))
-        y_offset += capital_surf.get_height() + 4
+        stat_rows = [
+            (
+                self._hud_label_font.render("TIME", True, self.HUD_MUTED_COLOR),
+                self._hud_value_font.render(
+                    self._game_state.formatted_game_time,
+                    True,
+                    self.HUD_COLOR,
+                ),
+            ),
+            (
+                self._hud_label_font.render("MODE", True, self.HUD_MUTED_COLOR),
+                self._hud_value_font.render(
+                    self._format_mode_label(self._mode),
+                    True,
+                    self.HUD_COLOR,
+                ),
+            ),
+            (
+                self._hud_label_font.render("FLEET", True, self.HUD_MUTED_COLOR),
+                self._hud_value_font.render(
+                    f"{len(self._game_state.owned_vehicles)} owned",
+                    True,
+                    self.HUD_COLOR,
+                ),
+            ),
+            (
+                self._hud_label_font.render("ROUTES", True, self.HUD_MUTED_COLOR),
+                self._hud_value_font.render(
+                    f"{self._game_state.active_route_count} active",
+                    True,
+                    self.HUD_COLOR,
+                ),
+            ),
+        ]
 
-        # Low funds warning line
-        if self._game_state.is_low_funds:
-            warn_text = "LOW FUNDS!" if not self._game_state.is_critical_funds else "CRITICAL FUNDS!"
-            warn_surf = self._font.render(warn_text, True, (255, 60, 60))
-            bg_rect = pygame.Rect(
-                8 - padding, y_offset - padding // 2,
-                warn_surf.get_width() + padding * 2,
-                warn_surf.get_height() + padding,
-            )
-            bg_surface = pygame.Surface(bg_rect.size, pygame.SRCALPHA)
-            bg_surface.fill((160, 20, 20, 180))
-            self._screen.blit(bg_surface, bg_rect.topleft)
-            self._screen.blit(warn_surf, (8, y_offset))
-            y_offset += warn_surf.get_height() + 4
+        row_content_width = max(
+            label.get_width() + row_value_gap + value.get_width()
+            for label, value in stat_rows
+        )
+        panel_width = max(
+            260,
+            header_label.get_width() + panel_padding * 2,
+            balance_value.get_width() + panel_padding * 2,
+            row_content_width + panel_padding * 2,
+        )
+        stat_rows_height = sum(
+            max(label.get_height(), value.get_height())
+            for label, value in stat_rows
+        )
+        panel_height = (
+            panel_padding * 2
+            + header_label.get_height()
+            + header_gap
+            + balance_value.get_height()
+            + section_gap
+            + 1
+            + section_gap
+            + stat_rows_height
+            + row_gap * (len(stat_rows) - 1)
+        )
 
-        # Game info lines
-        lines: list[str] = []
+        panel_rect = pygame.Rect(panel_margin, panel_margin, panel_width, panel_height)
+        panel_surface = pygame.Surface(panel_rect.size, pygame.SRCALPHA)
+        pygame.draw.rect(
+            panel_surface,
+            self.HUD_BG_COLOR,
+            panel_surface.get_rect(),
+            border_radius=12,
+        )
+        pygame.draw.rect(
+            panel_surface,
+            self.HUD_BORDER_COLOR,
+            panel_surface.get_rect(),
+            width=1,
+            border_radius=12,
+        )
+        pygame.draw.rect(
+            panel_surface,
+            (*capital_color, 255),
+            pygame.Rect(0, 0, panel_rect.width, 5),
+            border_top_left_radius=12,
+            border_top_right_radius=12,
+        )
 
-        if self._hover_tile:
-            tx, ty = self._hover_tile
-            tile = self._map.get_tile(tx, ty)
-            if tile is not None:
-                lines.append(f"Tile: ({tx}, {ty})  Height: {tile.height:.0f}")
+        y_offset = panel_padding
+        panel_surface.blit(header_label, (panel_padding, y_offset))
+        y_offset += header_label.get_height() + header_gap
+        panel_surface.blit(balance_value, (panel_padding, y_offset))
+        y_offset += balance_value.get_height() + section_gap
 
-        vehicles = len(self._game_state.owned_vehicles)
-        routes = len(self._game_state.routes)
-        if vehicles > 0 or routes > 0:
-            lines.append(f"Vehicles: {vehicles}  Routes: {routes}")
+        divider_y = y_offset
+        pygame.draw.line(
+            panel_surface,
+            self.HUD_DIVIDER_COLOR,
+            (panel_padding, divider_y),
+            (panel_rect.width - panel_padding, divider_y),
+            1,
+        )
+        y_offset += section_gap
 
-        for line in lines:
-            text_surf = self._font.render(line, True, self.HUD_COLOR)
-            bg_rect = pygame.Rect(
-                8 - padding, y_offset - padding // 2,
-                text_surf.get_width() + padding * 2,
-                text_surf.get_height() + padding,
-            )
-            bg_surface = pygame.Surface(bg_rect.size, pygame.SRCALPHA)
-            bg_surface.fill(self.HUD_BG_COLOR)
-            self._screen.blit(bg_surface, bg_rect.topleft)
-            self._screen.blit(text_surf, (8, y_offset))
-            y_offset += text_surf.get_height() + 4
+        for label_surf, value_surf in stat_rows:
+            row_height = max(label_surf.get_height(), value_surf.get_height())
+            label_y = y_offset + (row_height - label_surf.get_height()) // 2
+            value_y = y_offset + (row_height - value_surf.get_height()) // 2
+            value_x = panel_rect.width - panel_padding - value_surf.get_width()
+            panel_surface.blit(label_surf, (panel_padding, label_y))
+            panel_surface.blit(value_surf, (value_x, value_y))
+            y_offset += row_height + row_gap
+
+        self._screen.blit(panel_surface, panel_rect.topleft)
+
+    @staticmethod
+    def _format_mode_label(mode: GameMode) -> str:
+        mode_labels = {
+            GameMode.NORMAL: "Navigation",
+            GameMode.ROAD_BUILD: "Road Build",
+            GameMode.TERRAFORM: "Terraform",
+            GameMode.DEMOLISH: "Demolish",
+            GameMode.SELECT: "Select",
+            GameMode.STOP_PLACE: "Place Stop",
+            GameMode.ROUTE_BUILD: "Build Route",
+        }
+        return mode_labels.get(mode, mode.name.replace("_", " ").title())
     
     def _create_toolbar(self) -> None:
         button_w = 100
