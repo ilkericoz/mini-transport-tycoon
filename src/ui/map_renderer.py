@@ -203,7 +203,6 @@ class MapRenderer:
                 # Draw occupant if present
                 occ = tile.occupant
                 if occ and occ.name not in ("", "plain"):
-                    # Entities like 'Stop' or 'MultiTile' might have sprites
                     sprite_x = getattr(occ, "sprite_x", 0)
                     sprite_y = getattr(occ, "sprite_y", 0)
                     occ_sprite = self._sprite_manager.get_sprite(occ.name, sprite_y, sprite_x)
