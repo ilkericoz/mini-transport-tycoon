@@ -286,7 +286,7 @@ class PlayState(State):
             self.game.change_state(GameOverState(self.game))
 
     def render(self, screen) -> None:
-        self.game._window.render()
+        self.game._window.render_world()
         mode = self.game._window.mode
 
         # Draw existing route paths on the map
@@ -406,9 +406,14 @@ class PlayState(State):
                 screen.blit(bg, (sx, sy - label.get_height() - 6))
                 screen.blit(label, (sx + 3, sy - label.get_height() - 4))
 
+        # UI layer (bottom panel + pygame_gui toolbar) draws on top of
+        # world-space overlays so route polylines, floating text, and
+        # build previews can't obscure buttons.
+        self.game._window.render_ui()
+
         # Info tooltip follows the cursor regardless of mode. Uses
         # game_window._hover_tile because play_state only tracks hover in
-        # build/select modes.
+        # build/select modes. Drawn last so it sits over the UI too.
         self._hover_tooltip.render(
             screen,
             pygame.mouse.get_pos(),
