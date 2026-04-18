@@ -110,6 +110,19 @@ class TestAssignVehicleToRoute:
         ok, msg = state.assign_vehicle_to_route(v, route)
         assert ok is False
 
+    def test_assign_rejects_vehicle_that_is_not_idle(self):
+        game_map = _make_flat_map()
+        state = GameState(game_map=game_map)
+        route, _, _ = _make_route_with_stops(game_map)
+        state._routes.append(route)
+
+        v = _make_vehicle(state=VehicleState.NORMAL)
+        state._owned_vehicles.append(v)
+
+        ok, msg = state.assign_vehicle_to_route(v, route)
+        assert ok is False
+        assert msg == "Vehicle must be idle to assign"
+
 
 # ── Unassign tests ────────────────────────────────────────────────────────────
 
