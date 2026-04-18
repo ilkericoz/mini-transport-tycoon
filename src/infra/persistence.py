@@ -58,7 +58,7 @@ class Persistence:
 
             tile_rows = connection.execute(
                 """
-                SELECT x, y, height, has_road, occupant_type
+                SELECT x, y, height, has_road, occupant_type, occupant_json
                 FROM tile
                 WHERE game_state_id = 1
                 ORDER BY y, x
@@ -130,12 +130,14 @@ class Persistence:
                 height REAL NOT NULL,
                 has_road INTEGER NOT NULL,
                 occupant_type TEXT,
+                occupant_json TEXT,
                 PRIMARY KEY (game_state_id, x, y),
                 FOREIGN KEY (game_state_id) REFERENCES game_state(id) ON DELETE CASCADE
             );
             """
         )
         Persistence._ensure_game_state_columns(connection)
+        Persistence._ensure_tile_columns(connection)
 
     @staticmethod
     def _ensure_game_state_columns(connection: sqlite3.Connection) -> None:
@@ -149,6 +151,18 @@ class Persistence:
         for column_name, column_sql in required_columns.items():
             if column_name not in existing_columns:
                 connection.execute(f"ALTER TABLE game_state ADD COLUMN {column_sql}")
+
+    @staticmethod
+    def _ensure_tile_columns(connection: sqlite3.Connection) -> None:
+        existing_columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(tile)")
+        }
+        required_columns = {
+            "occupant_json": "occupant_json TEXT",
+        }
+        for column_name, column_sql in required_columns.items():
+            if column_name not in existing_columns:
+                connection.execute(f"ALTER TABLE tile ADD COLUMN {column_sql}")
 
     @staticmethod
     def _replace_game_state(
@@ -212,6 +226,7 @@ class Persistence:
                         tile["height"],
                         int(bool(tile["has_road"])),
                         None if occupant is None else occupant["type"],
+                        None if occupant is None else json.dumps(occupant),
                     )
                 )
 
@@ -223,8 +238,9 @@ class Persistence:
                 y,
                 height,
                 has_road,
-                occupant_type
-            ) VALUES (?, ?, ?, ?, ?, ?)
+                occupant_type,
+                occupant_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
             """,
             serialized_tiles,
         )
@@ -248,17 +264,19 @@ class Persistence:
                         f"Incomplete save data: missing tile at ({x}, {y})"
                     )
                 occupant_type = row["occupant_type"]
+                occupant_json = row["occupant_json"]
+                occupant_payload = None
+                if occupant_json is not None:
+                    occupant_payload = json.loads(occupant_json)
+                elif occupant_type is not None:
+                    occupant_payload = {"type": occupant_type, "x": x, "y": y}
                 row_payload.append(
                     {
                         "x": x,
                         "y": y,
                         "height": float(row["height"]),
                         "has_road": bool(row["has_road"]),
-                        "occupant": (
-                            None
-                            if occupant_type is None
-                            else {"type": occupant_type, "x": x, "y": y}
-                        ),
+                        "occupant": occupant_payload,
                     }
                 )
             payload_rows.append(row_payload)

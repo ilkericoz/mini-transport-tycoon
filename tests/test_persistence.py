@@ -2,9 +2,11 @@
 
 import sqlite3
 
+from src.core.action_stop_result import ActionStopResult
 from src.core.speed_type import SpeedType
 from src.core.game_state import GameState
 from src.core.map import CityData, FacilityData, Map
+from src.core.stop import Stop
 from src.core.tile import Tile
 from src.infra.persistence import Persistence
 
@@ -111,3 +113,32 @@ class TestPersistence:
         loaded_facility = loaded.game_map.facilities[0]
         assert loaded_facility.facility_type == "farm"
         assert loaded_facility.storage == {"rice": 2.0}
+
+    def test_round_trip_restores_stops_inventory_and_targets(self, tmp_path):
+        filepath = tmp_path / "savegame.sqlite"
+        game_map = _make_map()
+        game_map._cities.append(
+            CityData(x=0, y=0, rows=1, cols=1, name="Ankara", population=1200)
+        )
+        state = GameState(game_map=game_map)
+
+        result = state.place_stop(1, 0)
+        assert result is ActionStopResult.SUCCESS
+
+        tile = state.game_map.get_tile(1, 0)
+        assert tile is not None
+        stop = tile.occupant
+        assert isinstance(stop, Stop)
+        stop.add_cargo("rice", 3.5)
+        stop.add_cargo("passenger", 1.0)
+
+        Persistence().save_state(state, str(filepath))
+        loaded = Persistence().load_state(str(filepath))
+        loaded_tile = loaded.game_map.get_tile(1, 0)
+
+        assert loaded_tile is not None
+        loaded_stop = loaded_tile.occupant
+        assert isinstance(loaded_stop, Stop)
+        assert loaded.stops == [loaded_stop]
+        assert loaded_stop.inventory == {"rice": 3.5, "passenger": 1.0}
+        assert loaded_stop.get_neighbour_object() is loaded.game_map.cities[0]

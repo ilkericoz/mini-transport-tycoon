@@ -10,7 +10,16 @@ CARGO_CLASS_TO_KEY: dict[type, str] = {
 
 
 class Stop(TileContent):
-    def __init__(self,x,y,frame_height,frame_width):
+    DEFAULT_FRAME_HEIGHT = 46
+    DEFAULT_FRAME_WIDTH = 48
+
+    def __init__(
+        self,
+        x: int,
+        y: int,
+        frame_height: int = DEFAULT_FRAME_HEIGHT,
+        frame_width: int = DEFAULT_FRAME_WIDTH,
+    ):
         super().__init__(x,y,frame_height,frame_width,'stop')
         self._neighbour_object = None
         self._routes = set()
@@ -23,6 +32,12 @@ class Stop(TileContent):
     @property
     def inventory(self) -> dict[str, float]:
         return self._inventory
+
+    def restore_inventory(self, inventory: dict[str, float]) -> None:
+        self._inventory = {
+            str(cargo_type): float(amount)
+            for cargo_type, amount in inventory.items()
+        }
 
     def add_cargo(self, cargo_type: str, amount: float) -> None:
         """Add goods or passengers to the stop's waiting inventory."""

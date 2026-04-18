@@ -6,7 +6,8 @@ from src.core.speed_type import SpeedType
 from src.core.vehicle_state import VehicleState
 from src.core.game_state import GameState
 from src.core.place_road_result import PlaceRoadResult
-from src.core.map import Map
+from src.core.map import CityData, Map
+from src.core.stop import Stop
 from src.core.tile import Plain, Tile, TileContent
 
 
@@ -206,6 +207,33 @@ class TestGameState:
         assert tile is not None
         assert tile.has_road is True
         assert isinstance(tile.occupant, Plain)
+
+    def test_from_dict_restores_stop_inventory_target_and_registry(self):
+        game_map = _make_map(width=2, height=1)
+        city = CityData(x=0, y=0, rows=1, cols=1, name="Ankara", population=900)
+        game_map._cities.append(city)
+
+        tile = game_map.get_tile(1, 0)
+        assert tile is not None
+        tile.has_road = True
+
+        stop = Stop(1, 0, 32, 32)
+        stop.add_cargo("rice", 2.5)
+        stop.set_neighbour_object(city)
+        tile.set_content(stop)
+
+        state = GameState(game_map=game_map)
+        state.add_stop(stop)
+
+        loaded = GameState.from_dict(state.to_dict())
+        loaded_tile = loaded.game_map.get_tile(1, 0)
+
+        assert loaded_tile is not None
+        loaded_stop = loaded_tile.occupant
+        assert isinstance(loaded_stop, Stop)
+        assert loaded_stop.inventory == {"rice": 2.5}
+        assert loaded.stops == [loaded_stop]
+        assert loaded_stop.get_neighbour_object() is loaded.game_map.cities[0]
 
     def test_place_road_success(self):
         game_map = _make_flat_map()

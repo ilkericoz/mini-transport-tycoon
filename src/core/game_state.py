@@ -567,7 +567,7 @@ class GameState:
             return ActionStopResult.INSUFFICIENT_FUNDS
         
         tile = self._map.get_tile(x,y)
-        stop = Stop(x,y,46,48)
+        stop = Stop(x, y)
         target = self._find_stop_target(x, y)
         if target is not None:
             stop.set_neighbour_object(target)
@@ -878,7 +878,7 @@ class GameState:
     @classmethod
     def from_dict(cls, payload: dict[str, Any]) -> GameState:
         """Rebuild a ``GameState`` instance from persisted data."""
-        return cls(
+        state = cls(
             game_map=cls._deserialize_map(payload.get("map", {})),
             player_capital=int(payload.get("player_capital", cls.INITIAL_CAPITAL)),
             owned_vehicles=list(payload.get("owned_vehicles", [])),
@@ -890,6 +890,17 @@ class GameState:
             elapsed_game_time=float(payload.get("elapsed_game_time", 0.0)),
             tick_count=int(payload.get("tick_count", 0)),
         )
+        state._restore_loaded_stops()
+        return state
+
+    def _restore_loaded_stops(self) -> None:
+        self._stops = []
+        for tile in self._map:
+            stop = tile.occupant
+            if not isinstance(stop, Stop):
+                continue
+            self.add_stop(stop)
+            self._ensure_stop_target(stop)
 
     @property
     def is_low_funds(self) -> bool:
@@ -1041,15 +1052,28 @@ class GameState:
     def _serialize_tile(tile: Tile) -> dict[str, Any]:
         occupant_payload: dict[str, Any] | None = None
         if tile.occupant is not None:
-            if not isinstance(tile.occupant, Plain):
+            if isinstance(tile.occupant, Plain):
+                occupant_payload = {
+                    "type": "Plain",
+                    "x": tile.occupant.x,
+                    "y": tile.occupant.y,
+                }
+            elif isinstance(tile.occupant, Stop):
+                occupant_payload = {
+                    "type": "Stop",
+                    "x": tile.occupant.x,
+                    "y": tile.occupant.y,
+                    "frame_height": tile.occupant.frame_height,
+                    "frame_width": tile.occupant.frame_width,
+                    "inventory": {
+                        str(cargo_type): float(amount)
+                        for cargo_type, amount in tile.occupant.inventory.items()
+                    },
+                }
+            else:
                 raise TypeError(
-                    "Persistence currently supports Plain tile occupants only."
+                    "Persistence currently supports Plain and Stop tile occupants only."
                 )
-            occupant_payload = {
-                "type": "Plain",
-                "x": tile.occupant.x,
-                "y": tile.occupant.y,
-            }
 
         return {
             "x": tile.x,
@@ -1132,10 +1156,38 @@ class GameState:
         occupant_payload = payload.get("occupant")
         if occupant_payload is not None:
             occupant_type = occupant_payload.get("type")
-            if occupant_type != "Plain":
+            if occupant_type == "Plain":
+                tile.set_content(Plain(tile.x, tile.y))
+            elif occupant_type == "Stop":
+                stop = Stop(
+                    int(occupant_payload.get("x", tile.x)),
+                    int(occupant_payload.get("y", tile.y)),
+                    int(
+                        occupant_payload.get(
+                            "frame_height",
+                            Stop.DEFAULT_FRAME_HEIGHT,
+                        )
+                    ),
+                    int(
+                        occupant_payload.get(
+                            "frame_width",
+                            Stop.DEFAULT_FRAME_WIDTH,
+                        )
+                    ),
+                )
+                stop.restore_inventory(
+                    {
+                        str(cargo_type): float(amount)
+                        for cargo_type, amount in occupant_payload.get(
+                            "inventory",
+                            {},
+                        ).items()
+                    }
+                )
+                tile.set_content(stop)
+            else:
                 raise ValueError(
                     f"Unsupported occupant type in save data: {occupant_type}"
                 )
-            tile.set_content(Plain(tile.x, tile.y))
 
         return tile
