@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import pytest
 
 from src.core.speed_type import SpeedType
@@ -131,3 +133,31 @@ def test_create_toolbar_uses_labels_and_marks_active_mode(monkeypatch):
         if mode != GameMode.SELECT
     )
     assert window._minimap.bottom_padding == window._bottom_panel_height
+
+
+def test_hud_rows_show_player_facing_summary_stats():
+    window = _make_window((1024, 768))
+    window._game_state = SimpleNamespace(
+        owned_vehicles=[object(), object(), object()],
+        active_route_count=2,
+    )
+
+    assert GameWindow._hud_rows(window) == [
+        ("Mode", "Inspect"),
+        ("Vehicles", "3"),
+        ("Active routes", "2"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("capital", "expected_color"),
+    [
+        (5_000, GameWindow.HUD_COLOR),
+        (999, GameWindow.HUD_LOW_FUNDS_COLOR),
+        (499, GameWindow.HUD_CRITICAL_FUNDS_COLOR),
+    ],
+)
+def test_hud_balance_color_uses_requested_thresholds(capital, expected_color):
+    window = _make_window((1024, 768))
+
+    assert GameWindow._hud_balance_color(window, capital) == expected_color

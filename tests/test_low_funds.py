@@ -25,12 +25,12 @@ class TestLowFundsWarning:
         assert state.check_low_funds_warning() is None
 
     def test_low_funds_detected(self):
-        state = _make_state(capital=300)
+        state = _make_state(capital=750)
         assert state.is_low_funds
         assert not state.is_critical_funds
 
     def test_critical_funds_detected(self):
-        state = _make_state(capital=100)
+        state = _make_state(capital=400)
         assert state.is_low_funds
         assert state.is_critical_funds
 
@@ -72,11 +72,19 @@ class TestLowFundsWarning:
         assert state.is_critical_funds
 
     def test_threshold_boundary(self):
-        state = _make_state(capital=500)
+        state = _make_state(capital=1000)
         assert not state.is_low_funds  # exactly at threshold is not low
 
-        state._player_capital = 499
+        state._player_capital = 999
         assert state.is_low_funds
+        assert not state.is_critical_funds
+
+        state._player_capital = 500
+        assert state.is_low_funds
+        assert not state.is_critical_funds
+
+        state._player_capital = 499
+        assert state.is_critical_funds
 
     def test_idle_vehicle_maintenance_can_trigger_bankruptcy(self):
         vehicle = SimpleNamespace(
