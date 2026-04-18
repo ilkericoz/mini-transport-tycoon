@@ -344,9 +344,6 @@ class MapRenderer:
         tile = self._map.get_tile(x, y)
         return tile is not None and tile.has_road
 
-    def _iter_location_tiles(self, location) -> list[tuple[int, int]]:
-        return list(location.get_tiles())
-
     def _city_has_road(self, city, x: int, y: int) -> bool:
         return city.is_road(x, y)
 
@@ -568,7 +565,7 @@ class MapRenderer:
         cam_x, cam_y = camera.get_offset()
 
         for city in self._map.cities:
-            city_tiles = self._iter_location_tiles(city)
+            city_tiles = list(city.get_tiles())
             if not city_tiles:
                 continue
 

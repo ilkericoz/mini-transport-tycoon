@@ -341,7 +341,7 @@ class GameState:
             )
 
     def _get_nearby_stops_for_location(self, location) -> list[Stop]:
-        location_tiles = tuple(self._iter_location_tiles(location))
+        location_tiles = tuple(location.get_tiles())
         if not location_tiles:
             return []
         return [
@@ -374,9 +374,6 @@ class GameState:
             if max(abs(sx - tx), abs(sy - ty)) <= cls.SUPPLY_RADIUS:
                 return True
         return False
-
-    def _iter_location_tiles(self, location):
-        yield from location.get_tiles()
 
     def update_visual_feedback(self, delta_time: float) -> None:
         if delta_time <= 0:
