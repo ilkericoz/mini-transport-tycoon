@@ -25,6 +25,7 @@ class Route:
         self.stops: list[Stop] = list(stops)
         self.loop: bool = loop
         self.current_index: int = 0
+        self._game_map: Map | None = game_map
         self._path_segments: list[list[tuple[int, int]]] = []
         self._full_path: list[tuple[int, int]] = []
 
@@ -42,6 +43,7 @@ class Route:
 
     def _build_paths(self, game_map: Map) -> None:
         """Compute road-tile paths between consecutive stops."""
+        self._game_map = game_map
         self._path_segments = []
         self._full_path = []
 
@@ -131,6 +133,7 @@ class Route:
 
     def replace_stops(self, stops: list[Stop], game_map: Map | None) -> None:
         self.stops = list(stops)
+        self._game_map = game_map
         if not self.stops:
             self.current_index = 0
             self._path_segments = []

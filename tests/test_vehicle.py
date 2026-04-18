@@ -121,6 +121,34 @@ class TestVehicle:
         v._state = VehicleState.BROKEN
         assert v.can_travel(1) is False
 
+    def test_vehicle_uphill_slope_takes_longer_than_flat(self):
+        flat_route, flat_start, _ = _make_straight_route(length=2)
+        hill_route, hill_start, _ = _make_straight_route(
+            length=2,
+            heights={(1, 0): 1.0, (2, 0): 1.0},
+        )
+
+        flat_vehicle = _make_vehicle(
+            speed=1.0,
+            gasoline_liters=500,
+            current_position=(flat_start.x, flat_start.y),
+        )
+        flat_vehicle._state = VehicleState.NORMAL
+        flat_vehicle._route = flat_route
+
+        hill_vehicle = _make_vehicle(
+            speed=1.0,
+            gasoline_liters=500,
+            current_position=(hill_start.x, hill_start.y),
+        )
+        hill_vehicle._state = VehicleState.NORMAL
+        hill_vehicle._route = hill_route
+
+        flat_steps = _travel_until_arrival(flat_vehicle)
+        hill_steps = _travel_until_arrival(hill_vehicle)
+
+        assert hill_steps > flat_steps
+
 
 def _make_l_shaped_route(game_map_width=8, game_map_height=8):
     """Build a route with a real L-shaped BFS path: (1,1)→(4,1)→(4,4)."""
@@ -148,6 +176,40 @@ def _make_l_shaped_route(game_map_width=8, game_map_height=8):
 
     route = Route([s_start, s_end], game_map=game_map, loop=False)
     return route, s_start, s_end
+
+
+def _make_straight_route(length=2, heights=None):
+    """Build a straight horizontal route from (0,0) to (length,0)."""
+    from src.core.map import Map
+    from src.core.tile import Tile
+    from src.core.route import Route
+    from src.core.stop import Stop
+
+    heights = heights or {}
+    game_map = Map(width=length + 1, height=1)
+    game_map._tiles = [[
+        Tile(x, 0, height=float(heights.get((x, 0), 0.0)))
+        for x in range(length + 1)
+    ]]
+    for x in range(length + 1):
+        game_map.get_tile(x, 0).has_road = True
+
+    with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
+        s_start = Stop(0, 0, 32, 32)
+        s_end = Stop(length, 0, 32, 32)
+    game_map.get_tile(0, 0).set_content(s_start)
+    game_map.get_tile(length, 0).set_content(s_end)
+
+    route = Route([s_start, s_end], game_map=game_map, loop=False)
+    return route, s_start, s_end
+
+
+def _travel_until_arrival(vehicle, max_steps=100):
+    for step in range(1, max_steps + 1):
+        assert vehicle.travel(game_speed=1) is True
+        if vehicle._just_arrived:
+            return step
+    pytest.fail(f"vehicle did not arrive within {max_steps} steps")
 
 
 class TestVehicleRoadFollowing:
