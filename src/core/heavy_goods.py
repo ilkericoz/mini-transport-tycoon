@@ -3,8 +3,14 @@ from src.core.vehicle import Vehicle
 
 
 class HeavyGoods(Vehicle):
-    def __init__(self, direction, current_position, vehicle_type: HeavyGoodsType, cargo_type=object):
+    def __init__(self, direction, current_position, vehicle_type: HeavyGoodsType, cargo_type=None):
         vt = vehicle_type
+        # Fall back to the cargo class that matches the truck variant so
+        # callers (the shop, save/load, tests) never accidentally pin the
+        # cargo_type to `object`, which makes Stop.load_vehicle silently
+        # refuse every load.
+        if cargo_type is None:
+            cargo_type = vt.cargo_class
         super().__init__(
             speed=vt.speed, maintenance_cost=vt.maintenance_cost,
             capacity=vt.capacity, direction=direction,
