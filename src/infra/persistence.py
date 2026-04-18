@@ -31,6 +31,7 @@ class Persistence:
         path = Path(filepath)
         with sqlite3.connect(path) as connection:
             connection.row_factory = sqlite3.Row
+            self._create_schema(connection)
             self._migrate_schema(connection)
             state_row = connection.execute(
                 """
@@ -174,7 +175,7 @@ class Persistence:
                 map_height,
                 cities_json,
                 facilities_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 1,
