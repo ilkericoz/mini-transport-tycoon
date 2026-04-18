@@ -65,15 +65,21 @@ class HoverTooltip:
         ftype = facility.facility_type.replace("_", " ").title()
         lines: list[tuple[str, bool]] = [(f"{ftype} — {facility.name}", True)]
 
-        produces = facility._PRODUCTION.get(facility.facility_type, {})
+        produces = facility.produces()
         if produces:
             pretty = ", ".join(k.replace("_", " ").title() for k in produces)
             lines.append((f"Produces: {pretty}", False))
 
-        consumes = facility._CONSUMES.get(facility.facility_type, {})
+        consumes = facility.consumes()
         if consumes:
             pretty = ", ".join(k.replace("_", " ").title() for k in consumes)
             lines.append((f"Needs:    {pretty}", False))
+
+        lines.append((
+            f"Status:   {'Active' if facility.can_produce() else 'Idle'}",
+            False,
+        ))
+        lines.append((f"Output:   {facility.output_stockpile():.1f}", False))
 
         if facility.storage:
             nonzero = [(k, v) for k, v in facility.storage.items() if v > 0.05]

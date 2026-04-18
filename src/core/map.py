@@ -199,9 +199,11 @@ class FacilityData:
     name: str
     facility_type: str  # e.g. "farm", "mine", "steel_mill"
     demand: int = 50
-    storage: dict = field(default_factory=dict)  # cargo_type (str) -> float
+    storage: dict[str, float] = field(default_factory=dict)  # cargo_type (str) -> float
+    pulse_timer: float = field(default=0.0, init=False, repr=False)
 
     MAX_STORAGE: ClassVar[int] = 20
+    PULSE_DURATION: ClassVar[float] = 0.6
     _PRODUCTION: ClassVar[dict] = {
         "farm": {"rice": 1.0},
         "mine": {"iron_ore": 1.0},
@@ -221,17 +223,58 @@ class FacilityData:
     def contains_tile(self, x: int, y: int) -> bool:
         return self.x <= x < self.x + self.cols and self.y <= y < self.y + self.rows
 
-    def produce(self) -> None:
-        """Run one production tick: consume inputs (if any) and output goods."""
-        ft = self.facility_type
-        for mat, amt in self._CONSUMES.get(ft, {}).items():
-            if self.storage.get(mat, 0) < amt:
-                return  # not enough input material
-        for mat, amt in self._CONSUMES.get(ft, {}).items():
-            self.storage[mat] = self.storage.get(mat, 0) - amt
-        for mat, amt in self._PRODUCTION.get(ft, {}).items():
-            current = self.storage.get(mat, 0)
-            self.storage[mat] = min(current + amt, self.MAX_STORAGE)
+    def produces(self) -> dict[str, float]:
+        return dict(self._PRODUCTION.get(self.facility_type, {}))
+
+    def consumes(self) -> dict[str, float]:
+        return dict(self._CONSUMES.get(self.facility_type, {}))
+
+    def can_produce(self) -> bool:
+        outputs = self.produces()
+        if not outputs:
+            return False
+
+        for mat, amt in self.consumes().items():
+            if self.storage.get(mat, 0.0) < amt:
+                return False
+
+        for mat, amt in outputs.items():
+            if self.storage.get(mat, 0.0) + amt > self.MAX_STORAGE:
+                return False
+
+        return True
+
+    def produce(self) -> bool:
+        """Run one production tick when inputs and output capacity allow it."""
+        if not self.can_produce():
+            return False
+
+        for mat, amt in self.consumes().items():
+            self.storage[mat] = self.storage.get(mat, 0.0) - amt
+        for mat, amt in self.produces().items():
+            self.storage[mat] = self.storage.get(mat, 0.0) + amt
+
+        return True
+
+    def output_stockpile(self) -> float:
+        return sum(self.storage.get(cargo_type, 0.0) for cargo_type in self.produces())
+
+    def take_output_cargo(self, cargo_type: str, amount: float) -> float:
+        if cargo_type not in self.produces() or amount <= 0:
+            return 0.0
+
+        available = self.storage.get(cargo_type, 0.0)
+        taken = min(amount, available)
+        self.storage[cargo_type] = available - taken
+        return taken
+
+    def trigger_completion_pulse(self) -> None:
+        self.pulse_timer = self.PULSE_DURATION
+
+    def tick_visual_feedback(self, delta_time: float) -> None:
+        if delta_time <= 0 or self.pulse_timer <= 0:
+            return
+        self.pulse_timer = max(0.0, self.pulse_timer - delta_time)
 
 
 class Map:

@@ -166,6 +166,7 @@ class GameState:
 
     def tick(self, delta_time: float) -> None:
         """Advance the simulation by one frame."""
+        self.update_visual_feedback(delta_time)
         if not self._running or self._is_over or delta_time <= 0:
             return
 
@@ -300,25 +301,13 @@ class GameState:
     def _tick_supply_demand(self) -> None:
         """One production cycle: facilities produce goods, cities generate passengers."""
         for facility in self._map.facilities:
-            facility.produce()
-            self._push_facility_goods_to_stops(facility)
+            if facility.produce():
+                facility.trigger_completion_pulse()
 
         for city in self._map.cities:
             passengers = city.generate_passengers()
             if passengers > 0:
                 self._push_passengers_to_stops(city, passengers)
-
-    def _push_facility_goods_to_stops(self, facility: FacilityData) -> None:
-        nearby = self._get_nearby_stops_for_location(facility)
-        if not nearby:
-            return
-        for cargo_type, amount in list(facility.storage.items()):
-            if amount <= 0:
-                continue
-            per_stop = amount / len(nearby)
-            for stop in nearby:
-                stop.add_cargo(cargo_type, per_stop)
-            facility.storage[cargo_type] = 0.0
 
     def _push_passengers_to_stops(self, city: CityData, passengers: float) -> None:
         nearby = self._get_nearby_stops_for_location(city)
@@ -372,6 +361,21 @@ class GameState:
 
     def _iter_location_tiles(self, location):
         yield from location.get_tiles()
+
+    def update_visual_feedback(self, delta_time: float) -> None:
+        if delta_time <= 0:
+            return
+        for facility in self._map.facilities:
+            facility.tick_visual_feedback(delta_time)
+
+    @property
+    def production_cycle_progress(self) -> float:
+        if self.PRODUCTION_INTERVAL <= 0:
+            return 0.0
+        return min(
+            1.0,
+            max(0.0, self._production_accumulator / self.PRODUCTION_INTERVAL),
+        )
 
     @property
     def income_log(self) -> dict[str, float]:

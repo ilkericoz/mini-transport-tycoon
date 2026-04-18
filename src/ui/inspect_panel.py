@@ -43,15 +43,17 @@ class InspectPanel:
         lines = [
             f"Facility: {ftype}",
             f"Name: {facility.name}",
+            f"Status: {'Active' if facility.can_produce() else 'Idle'}",
+            f"Output waiting: {facility.output_stockpile():.1f}",
         ]
 
         # Production info
-        prod = facility._PRODUCTION.get(facility.facility_type, {})
+        prod = facility.produces()
         if prod:
             prod_str = ", ".join(f"{k.replace('_',' ').title()}" for k in prod)
             lines.append(f"Produces: {prod_str}")
 
-        consumes = facility._CONSUMES.get(facility.facility_type, {})
+        consumes = facility.consumes()
         if consumes:
             cons_str = ", ".join(f"{k.replace('_',' ').title()}" for k in consumes)
             lines.append(f"Consumes: {cons_str}")
