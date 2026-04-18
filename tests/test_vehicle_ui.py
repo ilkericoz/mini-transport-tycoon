@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
+import pygame_gui
 
 from src.core.bus_type import BusType
 from src.core.heavy_goods_type import HeavyGoodsType
@@ -10,6 +10,7 @@ from src.core.vehicle_state import VehicleState
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
+from src.ui.vehicle_panel import FleetPanel
 from tests.helpers import make_mock_surface
 
 
@@ -34,6 +35,24 @@ def _make_truck(truck_type=HeavyGoodsType.RICE_SMALL):
     with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
         from src.core.heavy_goods import HeavyGoods
         return HeavyGoods(direction=0, current_position=(0, 0), vehicle_type=truck_type)
+
+
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
+def _make_stop(x, y, _m=None):
+    from src.core.stop import Stop
+    return Stop(x, y, 32, 32)
+
+
+def _make_named_route(game_map: Map):
+    route_state = GameState(game_map=game_map)
+    stop_a = _make_stop(0, 0)
+    stop_b = _make_stop(5, 0)
+    stop_a.set_neighbour_object(type("Target", (), {"name": "Depot A"})())
+    stop_b.set_neighbour_object(type("Target", (), {"name": "Depot B"})())
+    game_map.get_tile(0, 0).set_content(stop_a)
+    game_map.get_tile(5, 0).set_content(stop_b)
+    route, _ = route_state.create_route([stop_a, stop_b])
+    return route
 
 
 # ── Purchase tests ───────────────────────────────────────────────────────────
@@ -151,3 +170,58 @@ class TestVehicleTypes:
         for ht in HeavyGoodsType:
             truck = _make_truck(ht)
             assert truck._name == ht.filename
+
+
+class TestFleetPanelRouteControls:
+    def test_idle_vehicle_row_shows_route_dropdown_with_route_labels(self):
+        game_map = _make_flat_map()
+        route = _make_named_route(game_map)
+        bus = _make_bus()
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        row = panel._vehicle_rows[0]
+        assert "route_dropdown" in row
+        assert row["route_dropdown"].options_list[0] == ("Unassign", panel.UNASSIGN_OPTION_ID)
+        assert row["route_dropdown"].options_list[1][1] == f"route:{route.id}"
+        assert "Depot A" in row["route_dropdown"].options_list[1][0]
+        assert "Depot B" in row["route_dropdown"].options_list[1][0]
+
+    def test_idle_vehicle_route_dropdown_maps_assign_and_unassign_actions(self):
+        game_map = _make_flat_map()
+        route = _make_named_route(game_map)
+        bus = _make_bus()
+        bus._route = route
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        row = panel._vehicle_rows[0]
+        assert panel.handle_route_dropdown(
+            row["route_dropdown"],
+            f"route:{route.id}",
+        ) == ("assign", bus, route)
+        assert panel.handle_route_dropdown(
+            row["route_dropdown"],
+            panel.UNASSIGN_OPTION_ID,
+        ) == ("unassign", bus, None)
+
+    def test_traveling_vehicle_row_hides_route_dropdown(self):
+        game_map = _make_flat_map()
+        route = _make_named_route(game_map)
+        bus = _make_bus()
+        bus._state = VehicleState.NORMAL
+        bus._route = route
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        row = panel._vehicle_rows[0]
+        assert "route_dropdown" not in row

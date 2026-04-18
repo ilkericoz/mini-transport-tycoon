@@ -89,7 +89,10 @@ class PlayState(State):
         # visible, otherwise they just update their cached screen size.
         self._vehicle_shop.on_resize(width, height)
         self._fleet_panel.on_resize(
-            width, height, self.game._game_state.owned_vehicles,
+            width,
+            height,
+            self.game._game_state.owned_vehicles,
+            self.game._game_state.routes,
         )
         self._route_panel.on_resize(width, height, self.game._game_state)
         self._finances_panel.on_resize(width, height, self.game._game_state)
@@ -141,6 +144,13 @@ class PlayState(State):
 
         if self._route_delete_dialog is not None:
             return
+
+        if event.type == pygame_gui.UI_DROP_DOWN_MENU_CHANGED:
+            if self._handle_route_assignment_change(
+                event.ui_element,
+                getattr(event, "selected_option_id", ""),
+            ):
+                return
 
         # Handle panel toggle buttons and panel actions
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
@@ -263,7 +273,10 @@ class PlayState(State):
 
         # Rebuild fleet panel when visible and dirty
         if self._fleet_panel.visible and self._fleet_dirty:
-            self._fleet_panel.rebuild(self.game._game_state.owned_vehicles)
+            self._fleet_panel.rebuild(
+                self.game._game_state.owned_vehicles,
+                self.game._game_state.routes,
+            )
             self._fleet_dirty = False
 
         route_snapshot = self._route_panel_state()
@@ -551,6 +564,7 @@ class PlayState(State):
             route_id = self._route_edit_target.id
             if ok:
                 self._finish_route_edit()
+                self._fleet_dirty = True
                 self.game._window.show_feedback_label(f"Route #{route_id} updated!")
             else:
                 self.game._window.show_feedback_label(msg)
@@ -561,6 +575,7 @@ class PlayState(State):
             self.game._window.show_feedback_label(msg)
         else:
             self.game._window.show_feedback_label(f"Route #{route.id} created!")
+            self._fleet_dirty = True
             self._route_panel_snapshot = None
         self._route_selected_stops.clear()
 
@@ -599,6 +614,29 @@ class PlayState(State):
             return True
 
         return False
+
+    def _handle_route_assignment_change(
+        self,
+        ui_element,
+        selected_option_id: str,
+    ) -> bool:
+        result = self._fleet_panel.handle_route_dropdown(ui_element, selected_option_id)
+        if result is None:
+            return False
+
+        action, vehicle, route = result
+        if action == "assign":
+            ok, msg = self.game._game_state.assign_vehicle_to_route(vehicle, route)
+        elif action == "unassign":
+            ok, msg = self.game._game_state.unassign_vehicle(vehicle)
+        else:
+            return True
+
+        self.game._window.show_feedback_label(msg)
+        if ok:
+            self._route_panel_snapshot = None
+        self._fleet_dirty = True
+        return True
 
     def _buy_vehicle(self, vtype, category: str) -> None:
         """Purchase a vehicle of the given type."""

@@ -114,12 +114,15 @@ class VehicleShopPanel:
 
 
 class FleetPanel:
-    """Panel showing owned vehicles with stop/resume/sell controls."""
+    """Panel showing owned vehicles with route assignment controls."""
 
-    PANEL_WIDTH = 380
+    PANEL_WIDTH = 560
     PANEL_HEIGHT = 420
-    ROW_HEIGHT = 44
+    ROW_HEIGHT = 58
     PADDING = 8
+    ROUTE_CONTROL_WIDTH = 240
+    UNASSIGN_OPTION_ID = "__unassign__"
+    NO_ROUTES_OPTION_ID = "__no_routes__"
 
     def __init__(self, manager: pygame_gui.UIManager, screen_size: tuple[int, int]) -> None:
         self._manager = manager
@@ -148,13 +151,13 @@ class FleetPanel:
             self._panel = None
         self._vehicle_rows.clear()
 
-    def on_resize(self, width: int, height: int, vehicles=None) -> None:
+    def on_resize(self, width: int, height: int, vehicles=None, routes=None) -> None:
         """Update cached screen size and re-anchor the panel if visible."""
         self._screen_size = (width, height)
         if self._visible and vehicles is not None:
-            self.rebuild(vehicles)
+            self.rebuild(vehicles, routes)
 
-    def rebuild(self, vehicles) -> None:
+    def rebuild(self, vehicles, routes=None) -> None:
         """Rebuild the panel with the current vehicle list."""
         if self._panel:
             self._panel.kill()
@@ -164,6 +167,7 @@ class FleetPanel:
         if not self._visible:
             return
 
+        routes = list(routes or [])
         sw, sh = self._screen_size
         needed_height = max(self.PANEL_HEIGHT, 40 + len(vehicles) * (self.ROW_HEIGHT + self.PADDING))
         x = sw - self.PANEL_WIDTH - 10
@@ -183,30 +187,61 @@ class FleetPanel:
 
         y_offset = 36
         for vehicle in vehicles:
-            row = self._build_vehicle_row(vehicle, y_offset)
+            row = self._build_vehicle_row(vehicle, routes, y_offset)
             self._vehicle_rows.append(row)
             y_offset += self.ROW_HEIGHT + self.PADDING
 
-    def _build_vehicle_row(self, vehicle, y_offset: int) -> dict:
+    @classmethod
+    def _describe_stop(cls, stop) -> str:
+        target = stop.get_neighbour_object() if hasattr(stop, "get_neighbour_object") else None
+        name = getattr(target, "name", None)
+        if name:
+            return str(name)
+        return f"({stop.x},{stop.y})"
+
+    @classmethod
+    def _describe_route(cls, route, *, max_length: int = 48) -> str:
+        stop_names = [cls._describe_stop(stop) for stop in getattr(route, "stops", [])]
+        stop_summary = " -> ".join(stop_names)
+        if len(stop_summary) > max_length:
+            stop_summary = f"{stop_summary[:max_length - 3]}..."
+        if stop_summary:
+            return f"Route #{route.id}: {stop_summary}"
+        return f"Route #{route.id}"
+
+    def _build_vehicle_row(self, vehicle, routes, y_offset: int) -> dict:
         display_name = vehicle._name.replace("_", " ").title()
         state_str = vehicle._state.name.replace("_", " ").title()
-        route_str = f"Route #{vehicle._route.id}" if vehicle._route else "No route"
-        label_text = f"{display_name}  [{state_str}]  {route_str}"
+        route_str = (
+            self._describe_route(vehicle._route)
+            if vehicle._route is not None
+            else "Assigned route: none"
+        )
+        info_width = self.PANEL_WIDTH - self.PADDING * 3 - self.ROUTE_CONTROL_WIDTH
+        controls_x = self.PADDING * 2 + info_width
 
         pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(self.PADDING, y_offset, self.PANEL_WIDTH - 200, 20),
-            text=label_text,
+            relative_rect=pygame.Rect(self.PADDING, y_offset, info_width, 20),
+            text=f"{display_name}  [{state_str}]",
+            manager=self._manager,
+            container=self._panel,
+        )
+        pygame_gui.elements.UILabel(
+            relative_rect=pygame.Rect(self.PADDING, y_offset + 24, info_width, 20),
+            text=route_str,
             manager=self._manager,
             container=self._panel,
         )
 
-        btn_w = 55
-        btn_x = self.PANEL_WIDTH - 3 * (btn_w + 4) - self.PADDING
+        btn_w = 70
+        btn_gap = 6
+        sell_x = self.PANEL_WIDTH - self.PADDING - btn_w
+        action_x = sell_x - btn_gap - btn_w
         row = {"vehicle": vehicle}
 
         if vehicle._state == VehicleState.NORMAL:
             btn = pygame_gui.elements.UIButton(
-                relative_rect=pygame.Rect(btn_x, y_offset, btn_w, 24),
+                relative_rect=pygame.Rect(action_x, y_offset, btn_w, 24),
                 text="Stop",
                 manager=self._manager,
                 container=self._panel,
@@ -214,7 +249,7 @@ class FleetPanel:
             row["stop_btn"] = btn
         elif vehicle._state == VehicleState.IN_GARAGE and vehicle._route is not None:
             btn = pygame_gui.elements.UIButton(
-                relative_rect=pygame.Rect(btn_x, y_offset, btn_w, 24),
+                relative_rect=pygame.Rect(action_x, y_offset, btn_w, 24),
                 text="Resume",
                 manager=self._manager,
                 container=self._panel,
@@ -222,12 +257,56 @@ class FleetPanel:
             row["resume_btn"] = btn
 
         sell_btn = pygame_gui.elements.UIButton(
-            relative_rect=pygame.Rect(btn_x + btn_w + 4, y_offset, btn_w, 24),
+            relative_rect=pygame.Rect(sell_x, y_offset, btn_w, 24),
             text="Sell",
             manager=self._manager,
             container=self._panel,
         )
         row["sell_btn"] = sell_btn
+
+        if vehicle._state == VehicleState.IN_GARAGE:
+            route_choices: dict[str, object | None] = {
+                self.UNASSIGN_OPTION_ID: None,
+            }
+            options = [("Unassign", self.UNASSIGN_OPTION_ID)]
+            for route in routes:
+                option_id = f"route:{route.id}"
+                route_choices[option_id] = route
+                options.append((self._describe_route(route), option_id))
+
+            if vehicle._route is not None:
+                selected_option = next(
+                    (
+                        option
+                        for option in options
+                        if option[1] == f"route:{vehicle._route.id}"
+                    ),
+                    options[0],
+                )
+            else:
+                selected_option = options[0]
+
+            if len(options) == 1 and vehicle._route is None:
+                options = [("No routes available", self.NO_ROUTES_OPTION_ID)]
+                selected_option = options[0]
+                route_choices = {self.NO_ROUTES_OPTION_ID: None}
+
+            dropdown = pygame_gui.elements.UIDropDownMenu(
+                options_list=options,
+                starting_option=selected_option,
+                relative_rect=pygame.Rect(
+                    controls_x,
+                    y_offset + 26,
+                    self.ROUTE_CONTROL_WIDTH,
+                    24,
+                ),
+                manager=self._manager,
+                container=self._panel,
+            )
+            if selected_option[1] == self.NO_ROUTES_OPTION_ID:
+                dropdown.disable()
+            row["route_dropdown"] = dropdown
+            row["route_choices"] = route_choices
 
         return row
 
@@ -245,4 +324,20 @@ class FleetPanel:
                 return "resume", vehicle
             if row.get("sell_btn") == ui_element:
                 return "sell", vehicle
+        return None
+
+    def handle_route_dropdown(self, ui_element, selected_option_id: str):
+        """Return the selected route action for one of this panel's dropdowns."""
+        if selected_option_id == self.NO_ROUTES_OPTION_ID:
+            return None
+
+        for row in self._vehicle_rows:
+            if row.get("route_dropdown") != ui_element:
+                continue
+            if selected_option_id not in row.get("route_choices", {}):
+                return None
+            vehicle = row["vehicle"]
+            route = row["route_choices"][selected_option_id]
+            action = "unassign" if selected_option_id == self.UNASSIGN_OPTION_ID else "assign"
+            return action, vehicle, route
         return None
