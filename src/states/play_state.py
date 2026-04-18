@@ -7,6 +7,7 @@ from src.ui.route_panel import RoutePanel
 from src.ui.inspect_panel import InspectPanel
 from src.ui.finances_panel import FinancesPanel
 from src.ui.floating_text import FloatingText
+from src.ui.hover_tooltip import HoverTooltip
 from src.states.state import State
 from src.ui.game_mode import GameMode
 
@@ -45,6 +46,7 @@ class PlayState(State):
         self._inspect_panel = InspectPanel(ui_mgr)
         self._finances_panel = FinancesPanel(ui_mgr, (screen_w, screen_h))
         self._finances_dirty = False
+        self._hover_tooltip = HoverTooltip(self.game._map)
 
         # Panel toggle buttons in the top-right — rebuilt on resize.
         self._ui_mgr = ui_mgr
@@ -403,6 +405,15 @@ class PlayState(State):
 
                 screen.blit(bg, (sx, sy - label.get_height() - 6))
                 screen.blit(label, (sx + 3, sy - label.get_height() - 4))
+
+        # Info tooltip follows the cursor regardless of mode. Uses
+        # game_window._hover_tile because play_state only tracks hover in
+        # build/select modes.
+        self._hover_tooltip.render(
+            screen,
+            pygame.mouse.get_pos(),
+            self.game._window._hover_tile,
+        )
 
 
     def _update_drag_path(self) -> None:
