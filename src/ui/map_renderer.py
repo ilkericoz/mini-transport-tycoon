@@ -233,14 +233,13 @@ class MapRenderer:
         self._render_cities(surface, camera)
         self._render_facilities(surface, camera)
 
-    # Cargo indicator colors by cargo type name
-    CARGO_COLORS: dict[str, tuple[int, int, int]] = {
-        "Passenger": (80, 180, 255),
-        "Rice": (200, 220, 100),
-        "IronOre": (180, 130, 90),
-        "Steel": (180, 180, 200),
-    }
     CARGO_DEFAULT_COLOR = (200, 200, 200)
+    _CARGO_CLASS_KEY: dict[str, str] = {
+        "Passenger": "passenger",
+        "Rice": "rice",
+        "IronOre": "iron_ore",
+        "Steel": "steel",
+    }
 
     def render_stop_cargo(
         self,
@@ -312,8 +311,8 @@ class MapRenderer:
             # Cargo indicator bar above vehicle
             cargo = getattr(vehicle, '_cargo', None)
             if cargo is not None:
-                cargo_name = type(cargo).__name__
-                bar_color = self.CARGO_COLORS.get(cargo_name, self.CARGO_DEFAULT_COLOR)
+                cargo_key = self._CARGO_CLASS_KEY.get(type(cargo).__name__, "")
+                bar_color = self.CARGO_KEY_COLORS.get(cargo_key, self.CARGO_DEFAULT_COLOR)
                 bar_w = ts - 4
                 bar_h = 4
                 bar_x = sx + 2
