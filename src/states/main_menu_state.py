@@ -82,6 +82,10 @@ class MainMenuState(State):
     def _update_layout(self, screen) -> None:
         width, height = screen.get_size()
 
+        if (width, height) != self.screen_size:
+            self.manager.set_window_resolution((width, height))
+            self.screen_size = (width, height)
+
         center_x = width // 2
         center_y = height // 2
 
