@@ -719,10 +719,15 @@ class PlayState(State):
         (255, 100, 100),  # red
     ]
 
+    ROUTE_LINE_ALPHA = 150
+    ROUTE_LINE_WIDTH = 2
+
     def _render_route_paths(self, screen: pygame.Surface) -> None:
         """Draw route paths with distinct colors and numbered stop markers."""
         ts = MapRenderer.TILE_SIZE
         cam_x, cam_y = self.game._window._camera.get_offset()
+
+        overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
 
         for idx, route in enumerate(self.game._game_state.routes):
             color = self.ROUTE_COLORS[idx % len(self.ROUTE_COLORS)]
@@ -734,7 +739,18 @@ class PlayState(State):
                 (int((x + 0.5) * ts - cam_x), int((y + 0.5) * ts - cam_y))
                 for x, y in path
             ]
-            pygame.draw.lines(screen, color, False, points, 3)
+            pygame.draw.lines(
+                overlay,
+                (*color, self.ROUTE_LINE_ALPHA),
+                False,
+                points,
+                self.ROUTE_LINE_WIDTH,
+            )
+
+        screen.blit(overlay, (0, 0))
+
+        for idx, route in enumerate(self.game._game_state.routes):
+            color = self.ROUTE_COLORS[idx % len(self.ROUTE_COLORS)]
 
             # Draw stop markers with order numbers
             for si, stop in enumerate(route.stops):
