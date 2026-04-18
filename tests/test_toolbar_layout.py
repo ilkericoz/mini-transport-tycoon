@@ -1,41 +1,72 @@
-"""Tests for toolbar layout math on resize."""
+"""Tests for responsive bottom-toolbar layout behavior."""
+
+from __future__ import annotations
 
 from src.ui.game_window import GameWindow
 
 
-class TestToolbarLayout:
-    NUM = 7  # matches current toolbar button count
+class DummyScreen:
+    def __init__(self, size: tuple[int, int]) -> None:
+        self._size = size
 
-    def _fits(self, screen_w: int) -> tuple[int, int]:
-        return GameWindow._toolbar_layout(screen_w, self.NUM)
+    def get_size(self) -> tuple[int, int]:
+        return self._size
+
+
+class TestToolbarLayout:
+    def _layout(self, screen_w: int):
+        window = object.__new__(GameWindow)
+        window._screen = DummyScreen((screen_w, 768))
+        return GameWindow._build_bottom_controls_layout(window)
 
     def test_all_buttons_fit_at_default_width(self):
-        start_x, w = self._fits(1024)
-        end_x = start_x + self.NUM * (w + 5) - 5
-        assert end_x <= 1024
+        layout = self._layout(1024)
+        rects = list(layout.toolbar_rects.values()) + list(layout.speed_rects.values())
+
+        assert all(rect.left >= 0 for rect in rects)
+        assert all(rect.right <= 1024 for rect in rects)
 
     def test_all_buttons_fit_when_maximized(self):
-        start_x, w = self._fits(1920)
-        end_x = start_x + self.NUM * (w + 5) - 5
-        assert end_x <= 1920
+        layout = self._layout(1920)
+        rects = list(layout.toolbar_rects.values()) + list(layout.speed_rects.values())
 
-    def test_buttons_shrink_when_window_narrow(self):
-        _, w_wide = self._fits(1600)
-        _, w_narrow = self._fits(900)
-        assert w_narrow < w_wide
+        assert all(rect.left >= 0 for rect in rects)
+        assert all(rect.right <= 1920 for rect in rects)
 
-    def test_button_width_never_below_min(self):
-        _, w = self._fits(400)
-        assert w >= 55
+    def test_toolbar_wraps_when_window_narrow(self):
+        wide_layout = self._layout(1600)
+        narrow_layout = self._layout(320)
 
-    def test_start_x_clears_left_reserved_zone(self):
-        start_x, _ = self._fits(1600)
-        assert start_x >= 235
+        wide_rows = {rect.y for rect in wide_layout.toolbar_rects.values()}
+        narrow_rows = {rect.y for rect in narrow_layout.toolbar_rects.values()}
 
-    def test_toolbar_centered_in_available_space(self):
+        assert len(wide_rows) == 1
+        assert len(narrow_rows) > 1
+
+    def test_bottom_panel_grows_when_layout_stacks(self):
+        wide_layout = self._layout(1600)
+        stacked_layout = self._layout(640)
+
+        assert stacked_layout.panel_height > wide_layout.panel_height
+        assert stacked_layout.panel_height > GameWindow.BOTTOM_PANEL_HEIGHT
+
+    def test_toolbar_clears_speed_controls_at_wide_width(self):
+        layout = self._layout(1600)
+
+        toolbar_left = min(rect.left for rect in layout.toolbar_rects.values())
+        speed_right = max(rect.right for rect in layout.speed_rects.values())
+
+        assert toolbar_left > speed_right
+
+    def test_toolbar_row_is_centered_in_available_space(self):
         screen_w = 1600
-        start_x, w = self._fits(screen_w)
-        total = self.NUM * (w + 5) - 5
-        left_gap = start_x - 235
-        right_gap = screen_w - (start_x + total)
-        assert abs(left_gap - right_gap) <= 10
+        layout = self._layout(screen_w)
+        toolbar_left = min(rect.left for rect in layout.toolbar_rects.values())
+        toolbar_right = max(rect.right for rect in layout.toolbar_rects.values())
+        speed_right = max(rect.right for rect in layout.speed_rects.values())
+        available_left = speed_right + GameWindow.PANEL_GAP
+        available_right = screen_w - GameWindow.PANEL_PADDING
+        left_gap = toolbar_left - available_left
+        right_gap = available_right - toolbar_right
+
+        assert abs(left_gap - right_gap) <= GameWindow.PANEL_GAP

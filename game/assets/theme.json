@@ -36,5 +36,27 @@
              "dark_bg":"#002300",
              "normal_border": "#A6D3BC"
          }
+    },
+    "button.#toolbar_button":
+    {
+        "misc":
+        {
+            "border_width": "2",
+            "shadow_width": "1",
+            "shape_corner_radius": "4",
+            "text_horiz_alignment_padding": "8"
+        },
+        "colours":
+        {
+            "normal_bg": "#2F4866",
+            "hovered_bg": "#42658C",
+            "selected_bg": "#D28D1F",
+            "normal_text": "#F5F7FA",
+            "hovered_text": "#FFFFFF",
+            "selected_text": "#1A1711",
+            "normal_border": "#8CA4BE",
+            "hovered_border": "#C8D7E6",
+            "selected_border": "#F8E2A6"
+        }
     }
 }

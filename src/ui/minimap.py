@@ -28,6 +28,9 @@ class Minimap:
         self._camera = camera
         self._bottom_padding = bottom_padding
 
+    def set_bottom_padding(self, bottom_padding: int) -> None:
+        self._bottom_padding = max(0, bottom_padding)
+
     def render(self, surface: pygame.Surface) -> None:
         """Draw the minimap and current viewport indicator onto the screen."""
         frame_rect, map_rect = self._get_layout(surface.get_size())

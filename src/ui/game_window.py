@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import pygame
 import pygame_gui
 
@@ -14,6 +16,13 @@ from src.ui.sprite_manager import SpriteManager
 from src.ui.game_mode import GameMode
 from src.core.game_state import GameState
 from src.core.speed_type import SpeedType
+
+
+@dataclass(frozen=True)
+class BottomControlsLayout:
+    panel_height: int
+    toolbar_rects: dict[GameMode, pygame.Rect]
+    speed_rects: dict[SpeedType, pygame.Rect]
 
 class GameWindow:
     """
@@ -33,6 +42,14 @@ class GameWindow:
 
     #tool panel
     BOTTOM_PANEL_HEIGHT = 50
+    PANEL_PADDING = 8
+    PANEL_GAP = 6
+    TOOLBAR_BUTTON_HEIGHT = 36
+    TOOLBAR_BUTTON_PREFERRED_WIDTH = 108
+    TOOLBAR_BUTTON_MIN_SHARED_WIDTH = 78
+    TOOLBAR_BUTTON_WRAP_TARGET_WIDTH = 84
+    SPEED_BUTTON_HEIGHT = 36
+    SPEED_BUTTON_PREFERRED_WIDTH = 52
 
     def __init__(self, game_map: Map, terrain: Terrain,game_state: GameState) -> None:
         pygame.init()
@@ -85,15 +102,16 @@ class GameWindow:
 
         self._game_state = game_state
         self._ui_manager = pygame_gui.UIManager((self.SCREEN_WIDTH,self.SCREEN_HEIGHT), 'game/assets/theme.json')
-        self._toolbar_buttons = {}
-        self._create_toolbar()
         self._mode = GameMode.NORMAL
+        self._speed = SpeedType.NORMAL
+        self._toolbar_buttons = {}
+        self._speed_buttons = {}
+        self._bottom_panel_height = self.BOTTOM_PANEL_HEIGHT
+        self._create_toolbar()
         self._feedback_label = None
         self._feedback_label_text: str | None = None
         self._feedback_timer = 0.0
 
-        self._speed = SpeedType.NORMAL
-        self._speed_buttons = {}
         self._create_speed_controls()
 
         self._resize_callbacks: list = []
@@ -394,62 +412,169 @@ class GameWindow:
             y_offset += text_surf.get_height() + 4
     
     @staticmethod
-    def _toolbar_layout(screen_w: int, num_buttons: int, padding: int = 5,
-                        preferred_w: int = 100, min_w: int = 55,
-                        left_reserved: int = 235) -> tuple[int, int]:
-        """Return (start_x, button_width) so the toolbar centers in the space
-        right of the reserved left zone and never overflows the screen."""
-        available = max(1, screen_w - left_reserved - padding)
-        button_w = preferred_w
-        total = num_buttons * (button_w + padding) - padding
-        if total > available:
-            button_w = max(min_w, (available - (num_buttons - 1) * padding) // num_buttons)
-            total = num_buttons * (button_w + padding) - padding
-        start_x = left_reserved + max(0, (available - total) // 2)
-        return start_x, button_w
+    def _row_rects(
+        items: list,
+        area_left: int,
+        area_width: int,
+        y: int,
+        button_width: int,
+        button_height: int,
+        gap: int,
+    ) -> dict:
+        row_width = len(items) * button_width + max(0, len(items) - 1) * gap
+        start_x = area_left + max(0, (area_width - row_width) // 2)
+        rects = {}
+        for index, item in enumerate(items):
+            rects[item] = pygame.Rect(
+                start_x + index * (button_width + gap),
+                y,
+                button_width,
+                button_height,
+            )
+        return rects
+
+    def _build_bottom_controls_layout(self) -> BottomControlsLayout:
+        screen_w, screen_h = self._screen.get_size()
+        modes = [
+            GameMode.NORMAL,
+            GameMode.ROAD_BUILD,
+            GameMode.TERRAFORM,
+            GameMode.DEMOLISH,
+            GameMode.SELECT,
+            GameMode.STOP_PLACE,
+            GameMode.ROUTE_BUILD,
+        ]
+        speeds = [
+            SpeedType.PAUSE,
+            SpeedType.NORMAL,
+            SpeedType.FAST,
+            SpeedType.VERY_FAST,
+        ]
+        padding = self.PANEL_PADDING
+        gap = self.PANEL_GAP
+        toolbar_h = self.TOOLBAR_BUTTON_HEIGHT
+        speed_h = self.SPEED_BUTTON_HEIGHT
+        full_width = max(1, screen_w - padding * 2)
+
+        raw_speed_w = max(
+            1,
+            (full_width - gap * (len(speeds) - 1)) // len(speeds),
+        )
+        speed_button_w = min(self.SPEED_BUTTON_PREFERRED_WIDTH, raw_speed_w)
+        speed_total_w = len(speeds) * speed_button_w + gap * (len(speeds) - 1)
+
+        shared_left = padding + speed_total_w + gap
+        shared_width = max(0, screen_w - shared_left - padding)
+        shared_button_w = 0
+        if shared_width > 0:
+            shared_button_w = min(
+                self.TOOLBAR_BUTTON_PREFERRED_WIDTH,
+                max(
+                    1,
+                    (shared_width - gap * (len(modes) - 1)) // len(modes),
+                ),
+            )
+
+        toolbar_rects: dict[GameMode, pygame.Rect]
+        if shared_button_w >= self.TOOLBAR_BUTTON_MIN_SHARED_WIDTH:
+            panel_height = max(self.BOTTOM_PANEL_HEIGHT, toolbar_h + padding * 2)
+            row_y = screen_h - panel_height + (panel_height - toolbar_h) // 2
+            toolbar_rects = self._row_rects(
+                modes,
+                shared_left,
+                shared_width,
+                row_y,
+                shared_button_w,
+                toolbar_h,
+                gap,
+            )
+        else:
+            columns = min(
+                len(modes),
+                max(
+                    1,
+                    (full_width + gap) // (self.TOOLBAR_BUTTON_WRAP_TARGET_WIDTH + gap),
+                ),
+            )
+            toolbar_button_w = min(
+                self.TOOLBAR_BUTTON_PREFERRED_WIDTH,
+                max(1, (full_width - gap * (columns - 1)) // columns),
+            )
+            rows = (len(modes) + columns - 1) // columns
+            toolbar_block_h = rows * toolbar_h + max(0, rows - 1) * gap
+            panel_height = max(
+                self.BOTTOM_PANEL_HEIGHT,
+                padding + toolbar_block_h + gap + speed_h + padding,
+            )
+            toolbar_top = screen_h - panel_height + padding
+            toolbar_rects = {}
+            for row in range(rows):
+                row_modes = modes[row * columns:(row + 1) * columns]
+                toolbar_rects.update(
+                    self._row_rects(
+                        row_modes,
+                        padding,
+                        full_width,
+                        toolbar_top + row * (toolbar_h + gap),
+                        toolbar_button_w,
+                        toolbar_h,
+                        gap,
+                    )
+                )
+
+        speed_y = screen_h - panel_height + panel_height - padding - speed_h
+        speed_rects = {}
+        for index, speed in enumerate(speeds):
+            speed_rects[speed] = pygame.Rect(
+                padding + index * (speed_button_w + gap),
+                speed_y,
+                speed_button_w,
+                speed_h,
+            )
+
+        return BottomControlsLayout(
+            panel_height=panel_height,
+            toolbar_rects=toolbar_rects,
+            speed_rects=speed_rects,
+        )
 
     def _create_toolbar(self) -> None:
-        button_h = 40
-        padding = 5
-        modes = [GameMode.NORMAL, GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.DEMOLISH, GameMode.SELECT, GameMode.STOP_PLACE, GameMode.ROUTE_BUILD]
-        screen_w, screen_h = self._screen.get_size()
-        start_x, button_w = self._toolbar_layout(screen_w, len(modes), padding=padding)
-        y = screen_h - self.BOTTOM_PANEL_HEIGHT + (self.BOTTOM_PANEL_HEIGHT - button_h) // 2
+        layout = self._build_bottom_controls_layout()
+        self._bottom_panel_height = layout.panel_height
+        self._minimap.set_bottom_padding(layout.panel_height)
 
-        for i, mode in enumerate(modes):
-            rect = pygame.Rect(start_x + i * (button_w + padding), y, button_w, button_h)
+        for mode, rect in layout.toolbar_rects.items():
             btn = pygame_gui.elements.UIButton(
                 relative_rect=rect,
-                text=mode.name,
-                manager=self._ui_manager
+                text=mode.label,
+                manager=self._ui_manager,
+                object_id="#toolbar_button",
             )
             self._toolbar_buttons[mode] = btn
-        self._toolbar_buttons[GameMode.NORMAL].select()
+        self._toolbar_buttons[self._mode].select()
 
     def _create_speed_controls(self) -> None:
-        button_w = 50
-        button_h = 40
-        padding = 5
-        times = [SpeedType.PAUSE, SpeedType.NORMAL, SpeedType.FAST, SpeedType.VERY_FAST]
-        y = self._screen.get_size()[1] - self.BOTTOM_PANEL_HEIGHT + (self.BOTTOM_PANEL_HEIGHT - button_h) // 2
-        for i, speed in enumerate(times):
-            rect = pygame.Rect(
-                padding + i * (button_w + padding),
-                y,
-                button_w,
-                button_h
-            )
+        layout = self._build_bottom_controls_layout()
+        self._bottom_panel_height = layout.panel_height
+        self._minimap.set_bottom_padding(layout.panel_height)
+
+        for speed, rect in layout.speed_rects.items():
             btn = pygame_gui.elements.UIButton(
                 relative_rect=rect,
                 text=speed.label,
-                manager=self._ui_manager
+                manager=self._ui_manager,
             )
             self._speed_buttons[speed] = btn
-        self._speed_buttons[SpeedType.NORMAL].select()
+        self._speed_buttons[self._speed].select()
     
     def _draw_bottom_panel_bg(self) -> None:
         screen_w, screen_h = self._screen.get_size()
-        panel_rect = pygame.Rect(0, screen_h - self.BOTTOM_PANEL_HEIGHT, screen_w, self.BOTTOM_PANEL_HEIGHT)
+        panel_rect = pygame.Rect(
+            0,
+            screen_h - self._bottom_panel_height,
+            screen_w,
+            self._bottom_panel_height,
+        )
 
         s = pygame.Surface(panel_rect.size, pygame.SRCALPHA)
         s.fill((40, 40, 50, 220))  # semi-transparent dark panel
