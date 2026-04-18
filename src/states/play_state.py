@@ -72,11 +72,13 @@ class PlayState(State):
             if btn is not None:
                 btn.kill()
         self._build_top_right_buttons(width, height)
-        # Modal panels read screen size at build-time; refresh the cached size
-        # so the next show() centers correctly.
-        self._vehicle_shop._screen_size = (width, height)
-        self._fleet_panel._screen_size = (width, height)
-        self._finances_panel._screen_size = (width, height)
+        # Modal panels rebuild themselves at the new center if currently
+        # visible, otherwise they just update their cached screen size.
+        self._vehicle_shop.on_resize(width, height)
+        self._fleet_panel.on_resize(
+            width, height, self.game._game_state.owned_vehicles,
+        )
+        self._finances_panel.on_resize(width, height, self.game._game_state)
 
     def handle_event(self, event) -> None:
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
