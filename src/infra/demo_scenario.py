@@ -56,3 +56,40 @@ def _pick_adjacent_empty_tile(
         return None
     candidates.sort()
     return candidates[0][1], candidates[0][2]
+
+
+def _l_path(start: tuple[int, int], end: tuple[int, int]) -> list[tuple[int, int]]:
+    """L-shaped path: horizontal first, then vertical. Inclusive."""
+    sx, sy = start
+    ex, ey = end
+    x_step = 1 if ex >= sx else -1
+    y_step = 1 if ey >= sy else -1
+    path = [(x, sy) for x in range(sx, ex + x_step, x_step)]
+    path.extend((ex, y) for y in range(sy + y_step, ey + y_step, y_step))
+    return path
+
+
+def _flatten_path(game_map: Map, path: list[tuple[int, int]]) -> None:
+    """Force every tile in `path` (and its cardinal neighbors) to the
+    median path height, bypassing the normal terraform rules. Demo
+    setup only — not a player-accessible action."""
+    heights = [
+        game_map.get_tile(x, y).height
+        for x, y in path
+        if game_map.get_tile(x, y) is not None
+    ]
+    if not heights:
+        return
+    target = round(sum(heights) / len(heights))
+
+    to_flatten: set[tuple[int, int]] = set()
+    for x, y in path:
+        to_flatten.add((x, y))
+        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+            to_flatten.add((x + dx, y + dy))
+
+    for x, y in to_flatten:
+        tile = game_map.get_tile(x, y)
+        if tile is None or not tile.is_empty():
+            continue
+        tile.height = float(target)
