@@ -13,9 +13,86 @@ two stops. The game starts paused so the player can read what's there.
 
 from __future__ import annotations
 
+from src.core.action_stop_result import ActionStopResult
+from src.core.game_state import GameState
+from src.core.heavy_goods import HeavyGoods
+from src.core.heavy_goods_type import HeavyGoodsType
 from src.core.map import FacilityData, Map
+from src.core.place_road_result import PlaceRoadResult
+from src.core.speed_type import SpeedType
+from src.core.terrain import Terrain
+from src.ui.game_window import GameWindow
 
 DEMO_SEED = 42
+
+
+def build_demo_scenario(game) -> tuple[bool, str]:
+    """Re-initialize `game` with a ready-to-play farm→city route.
+
+    Returns (ok, message). On failure the game is still usable — the
+    map regeneration already happened — but the route won't exist.
+    """
+    _reinit_world(game)
+
+    farm = _find_facility(game._map, "farm")
+    if farm is None or not game._map.cities:
+        return False, "Demo: map is missing a farm or city"
+
+    city = min(game._map.cities, key=lambda c: _manhattan(farm, c))
+
+    farm_tile = _pick_adjacent_empty_tile(game._map, farm, toward=_center(city))
+    city_tile = _pick_adjacent_empty_tile(game._map, city, toward=_center(farm))
+    if farm_tile is None or city_tile is None:
+        return False, "Demo: no free tile next to farm or city"
+
+    path = _l_path(farm_tile, city_tile)
+    _flatten_path(game._map, path)
+
+    for x, y in path:
+        result = game._game_state.place_road(x, y)
+        if result not in (PlaceRoadResult.SUCCESS, PlaceRoadResult.TILE_OCCUPIED):
+            return False, f"Demo: road failed at ({x},{y}): {result.value}"
+
+    farm_res = game._game_state.place_stop(*farm_tile)
+    if farm_res != ActionStopResult.SUCCESS:
+        return False, f"Demo: farm stop failed ({farm_res.value})"
+    city_res = game._game_state.place_stop(*city_tile)
+    if city_res != ActionStopResult.SUCCESS:
+        return False, f"Demo: city stop failed ({city_res.value})"
+
+    stops = list(game._game_state.stops)
+    route, msg = game._game_state.create_route(stops)
+    if route is None:
+        return False, f"Demo: route failed ({msg})"
+
+    # HeavyGoods derives cargo_type from vehicle_type.cargo_class since
+    # #94, so RICE_SMALL already maps to Rice without passing cargo_type.
+    truck = HeavyGoods(
+        direction=0,
+        current_position=farm_tile,
+        vehicle_type=HeavyGoodsType.RICE_SMALL,
+    )
+    bought, _ = game._game_state.purchase_vehicle(truck)
+    if bought:
+        game._game_state.assign_vehicle_to_route(truck, route)
+        # Pre-seed the farm stop and load on trip start so the first
+        # leg is a real delivery, not an empty shake-down run.
+        stops[0].add_cargo("rice", 5.0)
+        stops[0].load_vehicle(truck)
+
+    game._game_state.pause()
+    game._window.set_speed(SpeedType.PAUSE)
+
+    return True, f"Demo ready: {farm.name.title()} → {city.name} (rice). Press NORMAL to start."
+
+
+def _reinit_world(game) -> None:
+    game._map = Map(width=game.MAP_WIDTH, height=game.MAP_HEIGHT)
+    game._map.generate(seed=DEMO_SEED)
+    game._game_state = GameState(game_map=game._map)
+    game._terrain = Terrain(game._map)
+    game._window = GameWindow(game._map, game._terrain, game._game_state)
+    game.current_save_path = None
 
 
 def _find_facility(game_map: Map, facility_type: str) -> FacilityData | None:
