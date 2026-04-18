@@ -266,10 +266,11 @@ class GameState:
         """Return a speed multiplier (0..1] based on uphill slope."""
         if self._map is None:
             return 1.0
-        route = vehicle._route
+        route = getattr(vehicle, "_route", None)
         if route is None or not route.stops:
             return 1.0
-        next_stop = route.get_next_stop()
+        route_index = getattr(vehicle, "_route_index", 0)
+        next_stop = route.get_next_stop(route_index)
         if next_stop is None:
             return 1.0
         vx, vy = vehicle._current_position
@@ -570,7 +571,7 @@ class GameState:
         route = getattr(vehicle, '_route', None)
         if route is None:
             return
-        current_stop = route.get_current_stop()
+        current_stop = route.get_current_stop(getattr(vehicle, "_route_index", 0))
         if current_stop is None:
             return
 
@@ -597,6 +598,16 @@ class GameState:
             stop.add_route(route)
         return route, "Route created"
 
+    def get_route_vehicles(self, route: Route) -> list[Any]:
+        return [
+            vehicle
+            for vehicle in self._owned_vehicles
+            if getattr(vehicle, "_route", None) is route
+        ]
+
+    def get_route_vehicle_count(self, route: Route) -> int:
+        return len(self.get_route_vehicles(route))
+
     def assign_vehicle_to_route(self, vehicle, route: Route) -> tuple[bool, str]:
         """Assign an owned vehicle to a managed route.
 
@@ -610,10 +621,7 @@ class GameState:
             return False, "Route has no stops"
         vehicle._route = route
         vehicle._state = VehicleState.NORMAL
-        first_stop = route.stops[0]
-        vehicle._current_position = (first_stop.x, first_stop.y)
-        vehicle._waypoint_index = 1
-        route.current_index = 0
+        self._reset_vehicle_route_progress(vehicle, route, snap_to_start=True)
         return True, "Vehicle assigned"
 
     def unassign_vehicle(self, vehicle) -> tuple[bool, str]:
@@ -622,9 +630,7 @@ class GameState:
             return False, "Vehicle not owned"
         if vehicle._route is None:
             return False, "Vehicle has no route"
-        vehicle._route = None
-        vehicle._state = VehicleState.IN_GARAGE
-        vehicle._cargo = None
+        self._clear_vehicle_route_assignment(vehicle)
         return True, "Vehicle unassigned"
 
     def stop_vehicle(self, vehicle) -> tuple[bool, str]:
@@ -647,13 +653,32 @@ class GameState:
         vehicle._state = VehicleState.NORMAL
         return True, "Vehicle resumed"
 
+    def update_route(self, route: Route, stops: list[Stop]) -> tuple[bool, str]:
+        """Replace the stops of an existing route and repath assigned vehicles."""
+        if route not in self._routes:
+            return False, "Route not found"
+
+        ok, msg = validate_route(stops, self._map)
+        if not ok:
+            return False, msg
+
+        old_stops = list(route.stops)
+        for stop in old_stops:
+            stop.remove_route(route)
+
+        route.replace_stops(stops, self._map)
+        for stop in route.stops:
+            stop.add_route(route)
+
+        for vehicle in self.get_route_vehicles(route):
+            self._reset_vehicle_route_progress(vehicle, route)
+
+        return True, "Route updated"
+
     def delete_route(self, route: Route) -> None:
         """Remove a route and idle all vehicles assigned to it."""
-        for vehicle in self._owned_vehicles:
-            if getattr(vehicle, '_route', None) is route:
-                vehicle._route = None
-                vehicle._state = VehicleState.IN_GARAGE
-                vehicle._cargo = None
+        for vehicle in self.get_route_vehicles(route):
+            self._clear_vehicle_route_assignment(vehicle)
         for stop in route.stops:
             stop.remove_route(route)
         if route in self._routes:
@@ -664,6 +689,71 @@ class GameState:
             if route.id == route_id:
                 return route
         return None
+
+    def _clear_vehicle_route_assignment(self, vehicle) -> None:
+        vehicle._route = None
+        vehicle._route_index = 0
+        vehicle._waypoint_index = 1
+        vehicle._state = VehicleState.IN_GARAGE
+        vehicle._cargo = None
+        vehicle._delivery_distance = 0.0
+
+    def _reset_vehicle_route_progress(
+        self,
+        vehicle,
+        route: Route,
+        *,
+        snap_to_start: bool = False,
+    ) -> None:
+        if not route.stops:
+            vehicle._route_index = 0
+            vehicle._waypoint_index = 1
+            return
+
+        if snap_to_start or not route.path_segments:
+            first_stop = route.stops[0]
+            vehicle._current_position = (float(first_stop.x), float(first_stop.y))
+            vehicle._route_index = 0
+            vehicle._waypoint_index = 1
+            return
+
+        nearest = self._find_nearest_route_waypoint(route, vehicle._current_position)
+        if nearest is None:
+            first_stop = route.stops[0]
+            vehicle._current_position = (float(first_stop.x), float(first_stop.y))
+            vehicle._route_index = 0
+            vehicle._waypoint_index = 1
+            return
+
+        segment_index, waypoint_index, point = nearest
+        vehicle._current_position = (float(point[0]), float(point[1]))
+        vehicle._route_index = segment_index
+        vehicle._waypoint_index = waypoint_index
+
+    @staticmethod
+    def _find_nearest_route_waypoint(
+        route: Route,
+        position: tuple[float, float],
+    ) -> tuple[int, int, tuple[int, int]] | None:
+        best_match: tuple[int, int, tuple[int, int]] | None = None
+        best_distance: float | None = None
+
+        for segment_index, segment in enumerate(route.path_segments):
+            if not segment:
+                continue
+            final_index = max(1, len(segment) - 1)
+            for point_index, point in enumerate(segment):
+                distance = (
+                    (float(point[0]) - float(position[0])) ** 2
+                    + (float(point[1]) - float(position[1])) ** 2
+                )
+                if best_distance is not None and distance >= best_distance:
+                    continue
+                best_distance = distance
+                waypoint_index = min(max(1, point_index + 1), final_index)
+                best_match = (segment_index, waypoint_index, point)
+
+        return best_match
 
     def save_game_state(self, filepath: str) -> None:
         """Persist the current state to disk."""

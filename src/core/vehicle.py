@@ -29,6 +29,7 @@ class Vehicle():
         self._delivery_distance = 0.0
         self._sprite_col = 0  # 0=down, 1=up, 2=left, 3=right
         self._waypoint_index = 1
+        self._route_index = 0
 
     def travel(self,game_speed=1) -> bool:
         self._just_arrived = False
@@ -47,7 +48,13 @@ class Vehicle():
         if abs(dx) < 0.01 and abs(dy) < 0.01:
             self._current_position = (destination_x, destination_y)
             if is_final_waypoint:
-                self._route.advance()
+                if hasattr(type(self._route), "advance_index"):
+                    self._route_index = self._route.advance_index(
+                        getattr(self, "_route_index", 0)
+                    )
+                else:
+                    self._route.advance()
+                    self._route_index = getattr(self._route, "current_index", 0)
                 self._waypoint_index = 1
                 self._gasoline_liters = self._gasoline_capacity
                 self._just_arrived = True
@@ -81,13 +88,16 @@ class Vehicle():
         road-tile waypoint instead of cutting straight to the stop. Falls
         back to the next stop's position when no path is available.
         """
+        route_index = getattr(
+            self, "_route_index", getattr(self._route, "current_index", 0)
+        )
         segment = []
-        getter = getattr(self._route, "get_current_segment", None)
-        if callable(getter):
+        if hasattr(type(self._route), "get_current_segment"):
+            getter = self._route.get_current_segment
             try:
-                result = getter()
+                result = getter(route_index)
             except TypeError:
-                result = None
+                result = getter()
             if isinstance(result, list):
                 segment = result
 
@@ -99,7 +109,13 @@ class Vehicle():
             wx, wy = segment[self._waypoint_index]
             return (float(wx), float(wy)), self._waypoint_index == len(segment) - 1
 
-        next_stop = self._route.get_next_stop()
+        if hasattr(type(self._route), "get_next_stop"):
+            try:
+                next_stop = self._route.get_next_stop(route_index)
+            except TypeError:
+                next_stop = self._route.get_next_stop()
+        else:
+            next_stop = self._route.get_next_stop()
         if next_stop is None:
             return None, False
         return (float(next_stop.x), float(next_stop.y)), True
@@ -124,4 +140,3 @@ class Vehicle():
 
     def _check_gasoline(self,needed) -> bool:
         return self._gasoline_liters>=needed
-
