@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import pygame
 
-from src.core.map import Map
+from src.core.map import Map, CityData, FacilityData
+from src.core.stop import Stop
 
 
 class HoverTooltip:
@@ -43,7 +44,77 @@ class HoverTooltip:
 
     def _build_lines(self, tx: int, ty: int) -> list[tuple[str, bool]]:
         """Return list of (text, is_header) for the entity at (tx, ty)."""
+        tile = self._map.get_tile(tx, ty)
+        if tile is None:
+            return []
+
+        if isinstance(tile.occupant, Stop):
+            return self._stop_lines(tile.occupant)
+
+        for city in self._map.cities:
+            if city.contains_tile(tx, ty):
+                return self._city_lines(city)
+
+        for facility in self._map.facilities:
+            if facility.contains_tile(tx, ty):
+                return self._facility_lines(facility)
+
         return []
+
+    def _facility_lines(self, facility: FacilityData) -> list[tuple[str, bool]]:
+        ftype = facility.facility_type.replace("_", " ").title()
+        lines: list[tuple[str, bool]] = [(f"{ftype} — {facility.name}", True)]
+
+        produces = facility._PRODUCTION.get(facility.facility_type, {})
+        if produces:
+            pretty = ", ".join(k.replace("_", " ").title() for k in produces)
+            lines.append((f"Produces: {pretty}", False))
+
+        consumes = facility._CONSUMES.get(facility.facility_type, {})
+        if consumes:
+            pretty = ", ".join(k.replace("_", " ").title() for k in consumes)
+            lines.append((f"Needs:    {pretty}", False))
+
+        if facility.storage:
+            nonzero = [(k, v) for k, v in facility.storage.items() if v > 0.05]
+            if nonzero:
+                lines.append(("Storage:", False))
+                for cargo, amount in nonzero:
+                    lines.append(
+                        (f"  {cargo.replace('_', ' ').title()}: {amount:.1f}", False)
+                    )
+
+        return lines
+
+    def _city_lines(self, city: CityData) -> list[tuple[str, bool]]:
+        lines: list[tuple[str, bool]] = [(f"City — {city.name}", True)]
+        lines.append((f"Population: {int(city.population)}", False))
+        lines.append(("Demands: Passengers, finished goods", False))
+        if city.waiting_passengers >= 0.05:
+            lines.append(
+                (f"Waiting passengers: {city.waiting_passengers:.0f}", False)
+            )
+        return lines
+
+    def _stop_lines(self, stop: Stop) -> list[tuple[str, bool]]:
+        lines: list[tuple[str, bool]] = [(f"Stop ({stop.x}, {stop.y})", True)]
+        target = stop.get_neighbour_object()
+        if target is not None:
+            name = getattr(target, "name", None) or type(target).__name__
+            lines.append((f"Serves: {name}", False))
+        if stop.inventory:
+            nonzero = [(c, a) for c, a in stop.inventory.items() if a > 0.05]
+            if nonzero:
+                lines.append(("Cargo waiting:", False))
+                for cargo, amount in nonzero:
+                    lines.append(
+                        (f"  {cargo.replace('_', ' ').title()}: {amount:.1f}", False)
+                    )
+            else:
+                lines.append(("Cargo: none", False))
+        else:
+            lines.append(("Cargo: none", False))
+        return lines
 
     def _draw_box(
         self,
