@@ -32,6 +32,7 @@ class DummyButton:
         self.manager = manager
         self.enabled = True
         self.killed = False
+        self.visible = True
 
     def set_relative_position(self, position) -> None:
         self.relative_rect.topleft = position
@@ -41,6 +42,12 @@ class DummyButton:
 
     def disable(self) -> None:
         self.enabled = False
+
+    def hide(self) -> None:
+        self.visible = False
+
+    def show(self) -> None:
+        self.visible = True
 
     def kill(self) -> None:
         self.killed = True

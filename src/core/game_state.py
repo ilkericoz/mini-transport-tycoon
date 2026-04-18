@@ -377,7 +377,7 @@ class GameState:
             )
 
     def _get_nearby_stops_for_location(self, location) -> list[Stop]:
-        location_tiles = tuple(self._iter_location_tiles(location))
+        location_tiles = tuple(location.get_tiles())
         if not location_tiles:
             return []
         return [
@@ -410,9 +410,6 @@ class GameState:
             if max(abs(sx - tx), abs(sy - ty)) <= cls.SUPPLY_RADIUS:
                 return True
         return False
-
-    def _iter_location_tiles(self, location):
-        yield from location.get_tiles()
 
     def update_visual_feedback(self, delta_time: float) -> None:
         if delta_time <= 0:
@@ -1002,6 +999,42 @@ class GameState:
                 [GameState._serialize_tile(tile) for tile in row]
                 for row in game_map.tiles
             ],
+            "cities": [GameState._serialize_city(city) for city in game_map.cities],
+            "facilities": [
+                GameState._serialize_facility(facility)
+                for facility in game_map.facilities
+            ],
+        }
+
+    @staticmethod
+    def _serialize_city(city: CityData) -> dict[str, Any]:
+        return {
+            "x": city.x,
+            "y": city.y,
+            "rows": city.rows,
+            "cols": city.cols,
+            "name": city.name,
+            "population": city.population,
+            "demand": city.demand,
+            "waiting_passengers": city._waiting_passengers,
+            "expanded_tiles": [list(t) for t in city._expanded_tiles],
+            "road_positions": [list(t) for t in city._road_positions],
+            "recent_traffic": city._recent_traffic,
+            "expansion_progress": city._expansion_progress,
+        }
+
+    @staticmethod
+    def _serialize_facility(facility: FacilityData) -> dict[str, Any]:
+        return {
+            "x": facility.x,
+            "y": facility.y,
+            "rows": facility.rows,
+            "cols": facility.cols,
+            "name": facility.name,
+            "facility_type": facility.facility_type,
+            "demand": facility.demand,
+            "storage": dict(facility.storage),
+            "pulse_timer": facility.pulse_timer,
         }
 
     @staticmethod
@@ -1037,7 +1070,55 @@ class GameState:
             [GameState._deserialize_tile(tile_data) for tile_data in row]
             for row in tiles_payload
         ]
+
+        game_map._cities = [
+            GameState._deserialize_city(city_data)
+            for city_data in payload.get("cities", [])
+        ]
+        game_map._facilities = [
+            GameState._deserialize_facility(facility_data)
+            for facility_data in payload.get("facilities", [])
+        ]
         return game_map
+
+    @staticmethod
+    def _deserialize_city(payload: dict[str, Any]) -> CityData:
+        city = CityData(
+            x=int(payload["x"]),
+            y=int(payload["y"]),
+            rows=int(payload["rows"]),
+            cols=int(payload["cols"]),
+            name=str(payload["name"]),
+            population=int(payload.get("population", 0)),
+            demand=int(payload.get("demand", 100)),
+        )
+        city._waiting_passengers = float(payload.get("waiting_passengers", 0.0))
+        city._expanded_tiles = {
+            (int(pos[0]), int(pos[1])) for pos in payload.get("expanded_tiles", [])
+        }
+        road_positions = payload.get("road_positions")
+        if road_positions is not None:
+            city._road_positions = {
+                (int(pos[0]), int(pos[1])) for pos in road_positions
+            }
+        city._recent_traffic = float(payload.get("recent_traffic", 0.0))
+        city._expansion_progress = float(payload.get("expansion_progress", 0.0))
+        return city
+
+    @staticmethod
+    def _deserialize_facility(payload: dict[str, Any]) -> FacilityData:
+        facility = FacilityData(
+            x=int(payload["x"]),
+            y=int(payload["y"]),
+            rows=int(payload["rows"]),
+            cols=int(payload["cols"]),
+            name=str(payload["name"]),
+            facility_type=str(payload["facility_type"]),
+            demand=int(payload.get("demand", 50)),
+            storage={k: float(v) for k, v in payload.get("storage", {}).items()},
+        )
+        facility.pulse_timer = float(payload.get("pulse_timer", 0.0))
+        return facility
 
     @staticmethod
     def _deserialize_tile(payload: dict[str, Any]) -> Tile:

@@ -21,6 +21,7 @@ class Persistence:
         with sqlite3.connect(path) as connection:
             connection.execute("PRAGMA foreign_keys = ON")
             self._create_schema(connection)
+            self._migrate_schema(connection)
             self._replace_game_state(connection, payload)
             self._replace_tiles(connection, payload["map"]["tiles"])
             connection.commit()
@@ -30,7 +31,7 @@ class Persistence:
         path = Path(filepath)
         with sqlite3.connect(path) as connection:
             connection.row_factory = sqlite3.Row
-            self._create_schema(connection)
+            self._migrate_schema(connection)
             state_row = connection.execute(
                 """
                 SELECT
@@ -44,7 +45,9 @@ class Persistence:
                     elapsed_game_time,
                     tick_count,
                     map_width,
-                    map_height
+                    map_height,
+                    cities_json,
+                    facilities_json
                 FROM game_state
                 WHERE id = 1
                 """
@@ -79,9 +82,26 @@ class Persistence:
                     height=int(state_row["map_height"]),
                     tile_rows=tile_rows,
                 ),
+                "cities": json.loads(state_row["cities_json"] or "[]"),
+                "facilities": json.loads(state_row["facilities_json"] or "[]"),
             },
         }
         return GameState.from_dict(payload)
+
+    @staticmethod
+    def _migrate_schema(connection: sqlite3.Connection) -> None:
+        existing = {
+            row[1]
+            for row in connection.execute("PRAGMA table_info(game_state)")
+        }
+        if "cities_json" not in existing:
+            connection.execute(
+                "ALTER TABLE game_state ADD COLUMN cities_json TEXT NOT NULL DEFAULT '[]'"
+            )
+        if "facilities_json" not in existing:
+            connection.execute(
+                "ALTER TABLE game_state ADD COLUMN facilities_json TEXT NOT NULL DEFAULT '[]'"
+            )
 
     @staticmethod
     def _create_schema(connection: sqlite3.Connection) -> None:
@@ -97,7 +117,9 @@ class Persistence:
                 speed TEXT NOT NULL,
                 is_over INTEGER NOT NULL,
                 map_width INTEGER NOT NULL,
-                map_height INTEGER NOT NULL
+                map_height INTEGER NOT NULL,
+                cities_json TEXT NOT NULL DEFAULT '[]',
+                facilities_json TEXT NOT NULL DEFAULT '[]'
             );
 
             CREATE TABLE IF NOT EXISTS tile (
@@ -149,7 +171,9 @@ class Persistence:
                 elapsed_game_time,
                 tick_count,
                 map_width,
-                map_height
+                map_height,
+                cities_json,
+                facilities_json
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
@@ -165,6 +189,8 @@ class Persistence:
                 payload["tick_count"],
                 map_payload["width"],
                 map_payload["height"],
+                json.dumps(map_payload.get("cities", [])),
+                json.dumps(map_payload.get("facilities", [])),
             ),
         )
 
