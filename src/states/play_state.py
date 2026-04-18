@@ -225,7 +225,7 @@ class PlayState(State):
             self.game.change_state(GameOverState(self.game))
 
     def render(self, screen) -> None:
-        self.game._window.render()
+        self.game._window.render_world()
         mode = self.game._window.mode
 
         # Draw existing route paths on the map
@@ -345,9 +345,14 @@ class PlayState(State):
                 screen.blit(bg, (sx, sy - label.get_height() - 6))
                 screen.blit(label, (sx + 3, sy - label.get_height() - 4))
 
+        # UI layer (bottom panel + pygame_gui toolbar) draws on top of
+        # world-space overlays so route polylines, floating text, and
+        # build previews can't obscure buttons.
+        self.game._window.render_ui()
+
         # Info tooltip follows the cursor regardless of mode. Uses
         # game_window._hover_tile because play_state only tracks hover in
-        # build/select modes.
+        # build/select modes. Drawn last so it sits over the UI too.
         self._hover_tooltip.render(
             screen,
             pygame.mouse.get_pos(),
@@ -531,10 +536,15 @@ class PlayState(State):
         (255, 100, 100),  # red
     ]
 
+    ROUTE_LINE_ALPHA = 150
+    ROUTE_LINE_WIDTH = 2
+
     def _render_route_paths(self, screen: pygame.Surface) -> None:
         """Draw route paths with distinct colors and numbered stop markers."""
         ts = MapRenderer.TILE_SIZE
         cam_x, cam_y = self.game._window._camera.get_offset()
+
+        overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
 
         for idx, route in enumerate(self.game._game_state.routes):
             color = self.ROUTE_COLORS[idx % len(self.ROUTE_COLORS)]
@@ -546,7 +556,18 @@ class PlayState(State):
                 (int((x + 0.5) * ts - cam_x), int((y + 0.5) * ts - cam_y))
                 for x, y in path
             ]
-            pygame.draw.lines(screen, color, False, points, 3)
+            pygame.draw.lines(
+                overlay,
+                (*color, self.ROUTE_LINE_ALPHA),
+                False,
+                points,
+                self.ROUTE_LINE_WIDTH,
+            )
+
+        screen.blit(overlay, (0, 0))
+
+        for idx, route in enumerate(self.game._game_state.routes):
+            color = self.ROUTE_COLORS[idx % len(self.ROUTE_COLORS)]
 
             # Draw stop markers with order numbers
             for si, stop in enumerate(route.stops):
