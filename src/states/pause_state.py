@@ -152,6 +152,11 @@ class PauseState(State):
 
     def _update_layout(self, screen) -> None:
         w, h = screen.get_size()
+
+        if (w, h) != self.screen_size:
+            self.manager.set_window_resolution((w, h))
+            self.screen_size = (w, h)
+
         cx = w // 2
         cy = h // 2
         btn_w, btn_h = 200, 50
