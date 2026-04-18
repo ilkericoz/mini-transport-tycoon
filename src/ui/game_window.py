@@ -174,11 +174,24 @@ class GameWindow:
             self._apply_resize(*actual)
 
     def render(self) -> None:
-        """Draw everything to the screen."""
+        """Draw everything to the screen.
+
+        Convenience wrapper around render_world + render_ui for callers
+        that don't need to insert world-space overlays between the two.
+        """
+        self.render_world()
+        self.render_ui()
+
+    def render_world(self) -> None:
+        """Draw the world layer: background, map, stops, vehicles, minimap, HUD.
+
+        Called first so state-level overlays (route lines, floating text,
+        drag previews) can draw on top of the world but still sit under
+        the pygame_gui toolbar drawn by render_ui.
+        """
         self._sync_screen_size()
         self._screen.fill(self.BG_COLOR)
 
-        # Map tiles
         self._renderer.render(self._screen, self._camera, self._mode)
         self._renderer.render_stop_cargo(
             self._screen, self._camera, self._game_state.stops,
@@ -188,9 +201,10 @@ class GameWindow:
         )
         self._minimap.render(self._screen)
 
-        # HUD overlay
         self._draw_hud()
 
+    def render_ui(self) -> None:
+        """Draw the UI layer on top of whatever is already on the screen."""
         self._draw_bottom_panel_bg()
         self._ui_manager.draw_ui(self._screen)
 
