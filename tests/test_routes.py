@@ -107,3 +107,23 @@ class TestRoutes:
         assert vehicle._route is None
         assert stop_a.is_part_of_route() is False
         assert stop_b.is_part_of_route() is False
+
+    def test_update_route_replaces_stops_and_updates_stop_membership(self):
+        game_map = _make_map(width=7, height=5)
+        _add_horizontal_road(game_map, y=2, start_x=1, end_x=5)
+        stop_a = _place_stop(game_map, 1, 2)
+        stop_b = _place_stop(game_map, 3, 2)
+        stop_c = _place_stop(game_map, 5, 2)
+        state = GameState(game_map=game_map)
+
+        route, _ = state.create_route([stop_a, stop_b])
+
+        updated, message = state.update_route(route, [stop_a, stop_c])
+
+        assert updated is True
+        assert message == "Route updated"
+        assert route.stops == [stop_a, stop_c]
+        assert len(route.path_segments) == 2
+        assert stop_a.is_part_of_route() is True
+        assert stop_b.is_part_of_route() is False
+        assert stop_c.is_part_of_route() is True

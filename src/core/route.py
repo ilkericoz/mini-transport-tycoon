@@ -33,6 +33,13 @@ class Route:
 
     # ── path building ───────────────────────────────────────────
 
+    def _normalize_index(self, index: int | None) -> int:
+        if not self.stops:
+            return 0
+        if index is None:
+            index = self.current_index
+        return max(0, min(int(index), len(self.stops) - 1))
+
     def _build_paths(self, game_map: Map) -> None:
         """Compute road-tile paths between consecutive stops."""
         self._path_segments = []
@@ -57,26 +64,37 @@ class Route:
 
     # ── stop traversal (used by Vehicle.travel) ──────────────────
 
-    def get_current_stop(self) -> Stop:
-        return self.stops[self.current_index]
+    def get_current_stop(self, index: int | None = None) -> Stop | None:
+        if not self.stops:
+            return None
+        return self.stops[self._normalize_index(index)]
 
-    def get_next_stop(self) -> Stop | None:
-        if self.current_index + 1 < len(self.stops):
-            return self.stops[self.current_index + 1]
+    def get_next_stop(self, index: int | None = None) -> Stop | None:
+        if len(self.stops) < 2:
+            return None
+        current_index = self._normalize_index(index)
+        if current_index + 1 < len(self.stops):
+            return self.stops[current_index + 1]
         return self.stops[0] if self.loop else None
 
     def advance(self) -> None:
-        if self.current_index + 1 < len(self.stops):
-            self.current_index += 1
-        elif self.loop:
-            self.current_index = 0
+        self.current_index = self.advance_index(self.current_index)
 
-    def get_current_segment(self) -> list[tuple[int, int]]:
+    def advance_index(self, index: int) -> int:
+        if not self.stops:
+            return 0
+        current_index = self._normalize_index(index)
+        if current_index + 1 < len(self.stops):
+            return current_index + 1
+        return 0 if self.loop else current_index
+
+    def get_current_segment(self, index: int | None = None) -> list[tuple[int, int]]:
         """Return the road-tile waypoints for the leg to the next stop."""
         if not self._path_segments:
             return []
-        if 0 <= self.current_index < len(self._path_segments):
-            return self._path_segments[self.current_index]
+        current_index = self._normalize_index(index)
+        if 0 <= current_index < len(self._path_segments):
+            return self._path_segments[current_index]
         return []
 
     # ── queries ─────────────────────────────────────────────────
@@ -109,6 +127,22 @@ class Route:
             else:
                 self._path_segments = []
                 self._full_path = []
+                self.current_index = 0
+
+    def replace_stops(self, stops: list[Stop], game_map: Map | None) -> None:
+        self.stops = list(stops)
+        if not self.stops:
+            self.current_index = 0
+            self._path_segments = []
+            self._full_path = []
+            return
+
+        self.current_index = min(self.current_index, len(self.stops) - 1)
+        if game_map is not None and len(self.stops) >= 2:
+            self._build_paths(game_map)
+        else:
+            self._path_segments = []
+            self._full_path = []
 
     def __repr__(self) -> str:
         stop_names = [f"({s.x},{s.y})" for s in self.stops]
