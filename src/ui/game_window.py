@@ -80,6 +80,7 @@ class GameWindow:
         self._create_toolbar()
         self._mode = GameMode.NORMAL
         self._feedback_label = None
+        self._feedback_label_text: str | None = None
         self._feedback_timer = 0.0
 
         self._speed = SpeedType.NORMAL
@@ -272,17 +273,42 @@ class GameWindow:
         self._ui_manager.update(dt)
         if self._feedback_label:
             self._feedback_timer -= dt
-            if self._feedback_timer <=0:
+            if self._feedback_timer <= 0:
                 self._feedback_label.kill()
                 self._feedback_label = None
-    
-    def show_feedback_label(self, text,duration=2.0) -> None:
+            else:
+                self._recenter_feedback_label()
+
+    def show_feedback_label(self, text, duration=2.0) -> None:
         if self._feedback_label:
             self._feedback_label.kill()
-        width, height = self._screen.get_size()
-        rect = pygame.Rect(width//2-150, height//2,300,40)
-        self._feedback_label = pygame_gui.elements.UILabel(relative_rect=rect,text=text, manager=self._ui_manager)
-        self._feedback_timer=duration
+        rect = self._feedback_label_rect(text)
+        self._feedback_label = pygame_gui.elements.UILabel(
+            relative_rect=rect, text=text, manager=self._ui_manager
+        )
+        self._feedback_label_text = text
+        self._feedback_timer = duration
+
+    def _feedback_label_rect(self, text: str) -> pygame.Rect:
+        screen_w, screen_h = self._screen.get_size()
+        font = pygame.font.Font(None, 24)
+        text_w, text_h = font.size(text)
+        padding_x, padding_y = 40, 12
+        max_w = max(120, screen_w - 40)
+        width = min(text_w + padding_x, max_w)
+        height = text_h + padding_y
+        return pygame.Rect(
+            (screen_w - width) // 2, screen_h // 2, width, height
+        )
+
+    def _recenter_feedback_label(self) -> None:
+        text = getattr(self, "_feedback_label_text", None)
+        if text is None:
+            return
+        rect = self._feedback_label_rect(text)
+        if rect.size != self._feedback_label.rect.size:
+            self._feedback_label.set_dimensions(rect.size)
+        self._feedback_label.set_relative_position(rect.topleft)
 
     # ── Private ─────────────────────────────────────────────────
 
