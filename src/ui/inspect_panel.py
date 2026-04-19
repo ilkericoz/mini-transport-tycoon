@@ -24,6 +24,7 @@ class InspectPanel:
         self._game_state = game_state
         self._panel = None
         self._elements: list = []
+        self._last_position = []
 
     @property
     def visible(self) -> bool:
@@ -36,8 +37,10 @@ class InspectPanel:
         self._elements.clear()
 
     def show_city(self, city, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        self._last_position = [screen_pos,screen_size]
         lines = [
             f"City: {city.name}",
+            f"Height: {self._game_state.terrain.get_height(city.x,city.y):.0f}",
             f"Population: {int(city.population)}",
             f"Demand: {city.demand}",
             f"Waiting passengers: {city.waiting_passengers:.0f}",
@@ -46,9 +49,11 @@ class InspectPanel:
         self._build(lines, screen_pos, screen_size)
 
     def show_facility(self, facility, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        self._last_position = [screen_pos,screen_size]
         ftype = facility.facility_type.replace("_", " ").title()
         lines = [
             f"Facility: {ftype}",
+            f"Height: {self._game_state.terrain.get_height(facility.x,facility.y):.0f}",
             f"Name: {facility.name}",
             f"Status: {'Active' if facility.can_produce() else 'Idle'}",
             f"Output waiting: {self._facility_output_waiting(facility):.1f}",
@@ -80,8 +85,10 @@ class InspectPanel:
         return facility.output_stockpile()
 
     def show_stop(self, stop, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        self._last_position = [screen_pos,screen_size]
         lines = [
             f"Stop at ({stop.x}, {stop.y})",
+            f"Height: {self._game_state.terrain.get_height(stop.x,stop.y):.0f}",
             f"In route: {'Yes' if stop.is_part_of_route() else 'No'}",
         ]
 
@@ -100,6 +107,7 @@ class InspectPanel:
         self._build(lines, screen_pos, screen_size)
 
     def show_vehicle(self, vehicle, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        self._last_position = [screen_pos,screen_size]
         display_name = vehicle._name.replace("_", " ").title()
         state_str = vehicle._state.name.replace("_", " ").title()
         lines = [
@@ -127,12 +135,32 @@ class InspectPanel:
         self._build(lines, screen_pos, screen_size)
 
     def show_tile(self, tile, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        self._last_position = [screen_pos,screen_size]
         lines = [
             f"Tile ({tile.x}, {tile.y})",
             f"Height: {tile.height:.0f}",
             f"Road: {'Yes' if tile.has_road else 'No'}",
         ]
+        if tile.has_road and self._game_state.is_road_used_in_route(tile.x,tile.y):
+            lines.append(f"In Route: {self._game_state.is_road_used_in_route(tile.x,tile.y)[1].id}")
         self._build(lines, screen_pos, screen_size)
+    
+    def update(self, entity):
+        """Updates the information in the inspect panel."""
+        from src.core.tile import Tile
+        from src.core.stop import Stop
+        from src.core.map import CityData, FacilityData
+        from src.core.vehicle import Vehicle
+        if isinstance(entity, CityData):
+            self.show_city(entity, self._last_position[0], self._last_position[0])
+        elif isinstance(entity, FacilityData):
+            self.show_facility(entity, self._last_position[0], self._last_position[0])
+        elif isinstance(entity, Vehicle):
+            self.show_vehicle(entity, self._last_position[0], self._last_position[0])
+        elif isinstance(entity, Stop):
+            self.show_stop(entity, self._last_position[0], self._last_position[0])
+        elif isinstance(entity, Tile):
+            self.show_tile(entity, self._last_position[0], self._last_position[0])
 
     def _build(self, lines: list[str], screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
         self.hide()

@@ -57,6 +57,8 @@ class PlayState(State):
         self._build_top_right_buttons(screen_w, screen_h)
         self.game._window.add_resize_callback(self._on_window_resize)
 
+        self._selected_tile = None
+
     def _build_top_right_buttons(self, screen_w: int, screen_h: int) -> None:
         btn_w, btn_h = 80, 30
         self._finances_btn = pygame_gui.elements.UIButton(
@@ -126,6 +128,9 @@ class PlayState(State):
             if self._route_selected_stops:
                 self._route_selected_stops.clear()
                 self.game._window.show_feedback_label("Route cancelled")
+                return
+            if self._inspect_panel.visible:
+                self._inspect_panel.hide()
                 return
             from src.states.pause_state import PauseState
             self.game._game_state.pause()
@@ -295,6 +300,8 @@ class PlayState(State):
         if self.game._game_state.is_over:
             from src.states.game_over_state import GameOverState
             self.game.change_state(GameOverState(self.game))
+        if self._inspect_panel.visible:
+            self._inspect_panel.update(self._selected_tile)
 
     def render(self, screen) -> None:
         self.game._window.render_world()
@@ -852,6 +859,7 @@ class PlayState(State):
         for vehicle in self.game._game_state.owned_vehicles:
             vx, vy = vehicle._current_position
             if int(vx) == tx and int(vy) == ty:
+                self._selected_tile = vehicle
                 self._inspect_panel.show_vehicle(vehicle, screen_pos, screen_size)
                 return
 
@@ -861,22 +869,26 @@ class PlayState(State):
             return
 
         if isinstance(tile.occupant, Stop):
+            self._selected_tile = tile.occupant
             self._inspect_panel.show_stop(tile.occupant, screen_pos, screen_size)
             return
 
         # Check if tile belongs to a city
         for city in self.game._map.cities:
             if city.contains_tile(tx, ty):
+                self._selected_tile = city
                 self._inspect_panel.show_city(city, screen_pos, screen_size)
                 return
 
         # Check if tile belongs to a facility
         for facility in self.game._map.facilities:
             if facility.contains_tile(tx, ty):
+                self._selected_tile =  facility
                 self._inspect_panel.show_facility(facility, screen_pos, screen_size)
                 return
 
         # Default: show tile info
+        self._selected_tile = tile
         self._inspect_panel.show_tile(tile, screen_pos, screen_size)
 
     def _demolish_mode(self,tile_pos):
