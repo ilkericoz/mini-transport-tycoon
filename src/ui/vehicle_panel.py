@@ -120,16 +120,24 @@ class FleetPanel:
     PANEL_HEIGHT = 420
     ROW_HEIGHT = 58
     PADDING = 8
-    ROUTE_CONTROL_WIDTH = 240
-    UNASSIGN_OPTION_ID = "__unassign__"
-    NO_ROUTES_OPTION_ID = "__no_routes__"
+    TITLE_HEIGHT = 32
+    PICKER_WIDTH = 360
+    PICKER_ROW_HEIGHT = 30
+    PICKER_MAX_ROWS = 8
 
     def __init__(self, manager: pygame_gui.UIManager, screen_size: tuple[int, int]) -> None:
         self._manager = manager
         self._visible = False
         self._panel = None
+        self._scroll_container = None
         self._vehicle_rows: list[dict] = []
         self._screen_size = screen_size
+        self._picker_panel = None
+        self._picker_vehicle = None
+        self._picker_rows: list[dict] = []
+        self._picker_cancel_btn = None
+        self._picker_unassign_btn = None
+        self._routes_snapshot: list = []
 
     @property
     def visible(self) -> bool:
@@ -146,9 +154,11 @@ class FleetPanel:
 
     def hide(self) -> None:
         self._visible = False
+        self._close_route_picker()
         if self._panel:
             self._panel.kill()
             self._panel = None
+        self._scroll_container = None
         self._vehicle_rows.clear()
 
     def on_resize(self, width: int, height: int, vehicles=None, routes=None) -> None:
@@ -159,22 +169,28 @@ class FleetPanel:
 
     def rebuild(self, vehicles, routes=None) -> None:
         """Rebuild the panel with the current vehicle list."""
+        self._close_route_picker()
         if self._panel:
             self._panel.kill()
             self._panel = None
+        self._scroll_container = None
         self._vehicle_rows.clear()
 
         if not self._visible:
             return
 
         routes = list(routes or [])
+        self._routes_snapshot = routes
         sw, sh = self._screen_size
-        needed_height = max(self.PANEL_HEIGHT, 40 + len(vehicles) * (self.ROW_HEIGHT + self.PADDING))
+        panel_h = min(
+            max(self.PANEL_HEIGHT, self.TITLE_HEIGHT + 40 + len(vehicles) * (self.ROW_HEIGHT + self.PADDING)),
+            sh - 120,
+        )
         x = sw - self.PANEL_WIDTH - 10
         y = 60
 
         self._panel = pygame_gui.elements.UIPanel(
-            relative_rect=pygame.Rect(x, y, self.PANEL_WIDTH, min(needed_height, sh - 120)),
+            relative_rect=pygame.Rect(x, y, self.PANEL_WIDTH, panel_h),
             manager=self._manager,
         )
 
@@ -185,7 +201,26 @@ class FleetPanel:
             container=self._panel,
         )
 
-        y_offset = 36
+        scroll_rect = pygame.Rect(
+            self.PADDING,
+            self.TITLE_HEIGHT,
+            self.PANEL_WIDTH - self.PADDING * 2,
+            panel_h - self.TITLE_HEIGHT - self.PADDING * 2,
+        )
+        content_height = max(
+            scroll_rect.height,
+            len(vehicles) * (self.ROW_HEIGHT + self.PADDING),
+        )
+        self._scroll_container = pygame_gui.elements.UIScrollingContainer(
+            relative_rect=scroll_rect,
+            manager=self._manager,
+            container=self._panel,
+        )
+        self._scroll_container.set_scrollable_area_dimensions(
+            (scroll_rect.width - 20, content_height)
+        )
+
+        y_offset = 0
         for vehicle in vehicles:
             row = self._build_vehicle_row(vehicle, routes, y_offset)
             self._vehicle_rows.append(row)
@@ -217,26 +252,28 @@ class FleetPanel:
             if vehicle._route is not None
             else "Assigned route: none"
         )
-        info_width = self.PANEL_WIDTH - self.PADDING * 3 - self.ROUTE_CONTROL_WIDTH
-        controls_x = self.PADDING * 2 + info_width
-
-        pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(self.PADDING, y_offset, info_width, 20),
-            text=f"{display_name}  [{state_str}]",
-            manager=self._manager,
-            container=self._panel,
-        )
-        pygame_gui.elements.UILabel(
-            relative_rect=pygame.Rect(self.PADDING, y_offset + 24, info_width, 20),
-            text=route_str,
-            manager=self._manager,
-            container=self._panel,
-        )
-
+        container = self._scroll_container
+        row_width = self.PANEL_WIDTH - self.PADDING * 2 - 20
         btn_w = 70
         btn_gap = 6
-        sell_x = self.PANEL_WIDTH - self.PADDING - btn_w
+        sell_x = row_width - btn_w
         action_x = sell_x - btn_gap - btn_w
+        assign_x = action_x - btn_gap - btn_w
+        info_width = assign_x - self.PADDING
+
+        pygame_gui.elements.UILabel(
+            relative_rect=pygame.Rect(0, y_offset, info_width, 20),
+            text=f"{display_name}  [{state_str}]",
+            manager=self._manager,
+            container=container,
+        )
+        pygame_gui.elements.UILabel(
+            relative_rect=pygame.Rect(0, y_offset + 24, info_width, 20),
+            text=route_str,
+            manager=self._manager,
+            container=container,
+        )
+
         row = {"vehicle": vehicle}
 
         if vehicle._state == VehicleState.NORMAL:
@@ -244,7 +281,7 @@ class FleetPanel:
                 relative_rect=pygame.Rect(action_x, y_offset, btn_w, 24),
                 text="Stop",
                 manager=self._manager,
-                container=self._panel,
+                container=container,
             )
             row["stop_btn"] = btn
         elif vehicle._state == VehicleState.IN_GARAGE and vehicle._route is not None:
@@ -252,7 +289,7 @@ class FleetPanel:
                 relative_rect=pygame.Rect(action_x, y_offset, btn_w, 24),
                 text="Resume",
                 manager=self._manager,
-                container=self._panel,
+                container=container,
             )
             row["resume_btn"] = btn
 
@@ -260,53 +297,18 @@ class FleetPanel:
             relative_rect=pygame.Rect(sell_x, y_offset, btn_w, 24),
             text="Sell",
             manager=self._manager,
-            container=self._panel,
+            container=container,
         )
         row["sell_btn"] = sell_btn
 
         if vehicle._state == VehicleState.IN_GARAGE:
-            route_choices: dict[str, object | None] = {
-                self.UNASSIGN_OPTION_ID: None,
-            }
-            options = [("Unassign", self.UNASSIGN_OPTION_ID)]
-            for route in routes:
-                option_id = f"route:{route.id}"
-                route_choices[option_id] = route
-                options.append((self._describe_route(route), option_id))
-
-            if vehicle._route is not None:
-                selected_option = next(
-                    (
-                        option
-                        for option in options
-                        if option[1] == f"route:{vehicle._route.id}"
-                    ),
-                    options[0],
-                )
-            else:
-                selected_option = options[0]
-
-            if len(options) == 1 and vehicle._route is None:
-                options = [("No routes available", self.NO_ROUTES_OPTION_ID)]
-                selected_option = options[0]
-                route_choices = {self.NO_ROUTES_OPTION_ID: None}
-
-            dropdown = pygame_gui.elements.UIDropDownMenu(
-                options_list=options,
-                starting_option=selected_option,
-                relative_rect=pygame.Rect(
-                    controls_x,
-                    y_offset + 26,
-                    self.ROUTE_CONTROL_WIDTH,
-                    24,
-                ),
+            assign_btn = pygame_gui.elements.UIButton(
+                relative_rect=pygame.Rect(assign_x, y_offset + 26, btn_w * 2 + btn_gap, 24),
+                text="Assign Route…",
                 manager=self._manager,
-                container=self._panel,
+                container=container,
             )
-            if selected_option[1] == self.NO_ROUTES_OPTION_ID:
-                dropdown.disable()
-            row["route_dropdown"] = dropdown
-            row["route_choices"] = route_choices
+            row["assign_btn"] = assign_btn
 
         return row
 
@@ -314,7 +316,7 @@ class FleetPanel:
         """Check if a button press belongs to this panel.
 
         Returns (action, vehicle) or None.
-        Action is one of: 'stop', 'resume', 'sell'.
+        Action is one of: 'stop', 'resume', 'sell', 'assign'.
         """
         for row in self._vehicle_rows:
             vehicle = row["vehicle"]
@@ -324,20 +326,136 @@ class FleetPanel:
                 return "resume", vehicle
             if row.get("sell_btn") == ui_element:
                 return "sell", vehicle
+            if row.get("assign_btn") == ui_element:
+                return "assign", vehicle
         return None
 
-    def handle_route_dropdown(self, ui_element, selected_option_id: str):
-        """Return the selected route action for one of this panel's dropdowns."""
-        if selected_option_id == self.NO_ROUTES_OPTION_ID:
-            return None
+    # ── Route picker ─────────────────────────────────────────────
 
-        for row in self._vehicle_rows:
-            if row.get("route_dropdown") != ui_element:
-                continue
-            if selected_option_id not in row.get("route_choices", {}):
-                return None
-            vehicle = row["vehicle"]
-            route = row["route_choices"][selected_option_id]
-            action = "unassign" if selected_option_id == self.UNASSIGN_OPTION_ID else "assign"
-            return action, vehicle, route
+    def open_route_picker(self, vehicle) -> None:
+        """Open a modal picker listing routes the vehicle can be assigned to."""
+        self._close_route_picker()
+        if not self._visible:
+            return
+
+        cargo_type = getattr(vehicle, "_cargo_type", None)
+        routes = list(self._routes_snapshot)
+
+        visible_rows = min(
+            max(1, len(routes) + (1 if vehicle._route is not None else 0)),
+            self.PICKER_MAX_ROWS,
+        )
+        body_height = visible_rows * (self.PICKER_ROW_HEIGHT + self.PADDING) + self.PADDING
+        picker_h = 40 + body_height + 36
+        sw, sh = self._screen_size
+        x = sw // 2 - self.PICKER_WIDTH // 2
+        y = sh // 2 - picker_h // 2
+
+        self._picker_panel = pygame_gui.elements.UIPanel(
+            relative_rect=pygame.Rect(x, y, self.PICKER_WIDTH, picker_h),
+            manager=self._manager,
+        )
+        self._picker_vehicle = vehicle
+
+        pygame_gui.elements.UILabel(
+            relative_rect=pygame.Rect(0, 4, self.PICKER_WIDTH, 28),
+            text=f"Assign route to {vehicle._name.replace('_', ' ').title()}",
+            manager=self._manager,
+            container=self._picker_panel,
+        )
+
+        scroll_rect = pygame.Rect(
+            self.PADDING,
+            36,
+            self.PICKER_WIDTH - self.PADDING * 2,
+            body_height,
+        )
+        total_rows = len(routes) + (1 if vehicle._route is not None else 0)
+        content_height = max(
+            scroll_rect.height,
+            total_rows * (self.PICKER_ROW_HEIGHT + self.PADDING),
+        )
+        scroll = pygame_gui.elements.UIScrollingContainer(
+            relative_rect=scroll_rect,
+            manager=self._manager,
+            container=self._picker_panel,
+        )
+        scroll.set_scrollable_area_dimensions(
+            (scroll_rect.width - 20, content_height)
+        )
+
+        row_y = 0
+        self._picker_rows = []
+        row_w = scroll_rect.width - 20
+
+        if vehicle._route is not None:
+            unassign_btn = pygame_gui.elements.UIButton(
+                relative_rect=pygame.Rect(0, row_y, row_w, self.PICKER_ROW_HEIGHT),
+                text="Unassign (set idle)",
+                manager=self._manager,
+                container=scroll,
+            )
+            self._picker_unassign_btn = unassign_btn
+            row_y += self.PICKER_ROW_HEIGHT + self.PADDING
+
+        for route in routes:
+            compatible = cargo_type is None or route.accepts_cargo(cargo_type)
+            suffix = "" if compatible else "  (no matching cargo)"
+            btn = pygame_gui.elements.UIButton(
+                relative_rect=pygame.Rect(0, row_y, row_w, self.PICKER_ROW_HEIGHT),
+                text=f"{self._describe_route(route, max_length=38)}{suffix}",
+                manager=self._manager,
+                container=scroll,
+            )
+            if not compatible:
+                btn.disable()
+            self._picker_rows.append({"route": route, "button": btn})
+            row_y += self.PICKER_ROW_HEIGHT + self.PADDING
+
+        cancel_btn = pygame_gui.elements.UIButton(
+            relative_rect=pygame.Rect(
+                self.PICKER_WIDTH - self.PADDING - 90,
+                picker_h - 32,
+                90,
+                24,
+            ),
+            text="Cancel",
+            manager=self._manager,
+            container=self._picker_panel,
+        )
+        self._picker_cancel_btn = cancel_btn
+
+    def _close_route_picker(self) -> None:
+        if self._picker_panel is not None:
+            self._picker_panel.kill()
+        self._picker_panel = None
+        self._picker_vehicle = None
+        self._picker_rows = []
+        self._picker_cancel_btn = None
+        self._picker_unassign_btn = None
+
+    @property
+    def route_picker_open(self) -> bool:
+        return self._picker_panel is not None
+
+    def handle_picker_button(self, ui_element) -> tuple[str, object, object] | None:
+        """Return (action, vehicle, route) for picker button presses."""
+        if self._picker_panel is None or self._picker_vehicle is None:
+            return None
+        vehicle = self._picker_vehicle
+
+        if ui_element == self._picker_cancel_btn:
+            self._close_route_picker()
+            return "cancel", vehicle, None
+
+        if ui_element == self._picker_unassign_btn:
+            self._close_route_picker()
+            return "unassign", vehicle, None
+
+        for row in self._picker_rows:
+            if row["button"] == ui_element:
+                route = row["route"]
+                self._close_route_picker()
+                return "assign", vehicle, route
+
         return None

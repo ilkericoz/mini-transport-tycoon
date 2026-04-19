@@ -114,6 +114,9 @@ class PlayState(State):
             return
 
         if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+            if self._fleet_panel.route_picker_open:
+                self._fleet_panel._close_route_picker()
+                return
             if self._route_delete_dialog is not None:
                 self._dismiss_route_delete_confirmation()
                 return
@@ -144,13 +147,6 @@ class PlayState(State):
 
         if self._route_delete_dialog is not None:
             return
-
-        if event.type == pygame_gui.UI_DROP_DOWN_MENU_CHANGED:
-            if self._handle_route_assignment_change(
-                event.ui_element,
-                getattr(event, "selected_option_id", ""),
-            ):
-                return
 
         # Handle panel toggle buttons and panel actions
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
@@ -597,7 +593,25 @@ class PlayState(State):
             self._buy_vehicle(vtype, category)
             return True
 
-        # Fleet panel: stop/resume/sell
+        # Route picker (opens over fleet panel) — check before fleet row buttons
+        picker_result = self._fleet_panel.handle_picker_button(ui_element)
+        if picker_result is not None:
+            action, vehicle, route = picker_result
+            if action == "assign":
+                ok, msg = self.game._game_state.assign_vehicle_to_route(vehicle, route)
+                self.game._window.show_feedback_label(msg)
+                if ok:
+                    self._route_panel_snapshot = None
+                self._fleet_dirty = True
+            elif action == "unassign":
+                ok, msg = self.game._game_state.unassign_vehicle(vehicle)
+                self.game._window.show_feedback_label(msg)
+                if ok:
+                    self._route_panel_snapshot = None
+                self._fleet_dirty = True
+            return True
+
+        # Fleet panel: stop/resume/sell/assign
         result = self._fleet_panel.handle_button(ui_element)
         if result is not None:
             action, vehicle = result
@@ -607,6 +621,9 @@ class PlayState(State):
                 ok, msg = self.game._game_state.resume_vehicle(vehicle)
             elif action == "sell":
                 ok, msg = self.game._game_state.sell_vehicle(vehicle)
+            elif action == "assign":
+                self._fleet_panel.open_route_picker(vehicle)
+                return True
             else:
                 return True
             self.game._window.show_feedback_label(msg)
@@ -614,29 +631,6 @@ class PlayState(State):
             return True
 
         return False
-
-    def _handle_route_assignment_change(
-        self,
-        ui_element,
-        selected_option_id: str,
-    ) -> bool:
-        result = self._fleet_panel.handle_route_dropdown(ui_element, selected_option_id)
-        if result is None:
-            return False
-
-        action, vehicle, route = result
-        if action == "assign":
-            ok, msg = self.game._game_state.assign_vehicle_to_route(vehicle, route)
-        elif action == "unassign":
-            ok, msg = self.game._game_state.unassign_vehicle(vehicle)
-        else:
-            return True
-
-        self.game._window.show_feedback_label(msg)
-        if ok:
-            self._route_panel_snapshot = None
-        self._fleet_dirty = True
-        return True
 
     def _buy_vehicle(self, vtype, category: str) -> None:
         """Purchase a vehicle of the given type."""

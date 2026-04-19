@@ -173,7 +173,7 @@ class TestVehicleTypes:
 
 
 class TestFleetPanelRouteControls:
-    def test_idle_vehicle_row_shows_route_dropdown_with_route_labels(self):
+    def test_idle_vehicle_row_shows_assign_button(self):
         game_map = _make_flat_map()
         route = _make_named_route(game_map)
         bus = _make_bus()
@@ -184,13 +184,10 @@ class TestFleetPanelRouteControls:
         panel.rebuild([bus], [route])
 
         row = panel._vehicle_rows[0]
-        assert "route_dropdown" in row
-        assert row["route_dropdown"].options_list[0] == ("Unassign", panel.UNASSIGN_OPTION_ID)
-        assert row["route_dropdown"].options_list[1][1] == f"route:{route.id}"
-        assert "Depot A" in row["route_dropdown"].options_list[1][0]
-        assert "Depot B" in row["route_dropdown"].options_list[1][0]
+        assert "assign_btn" in row
+        assert panel.handle_button(row["assign_btn"]) == ("assign", bus)
 
-    def test_idle_vehicle_route_dropdown_maps_assign_and_unassign_actions(self):
+    def test_route_picker_lists_routes_and_handles_assign_unassign(self):
         game_map = _make_flat_map()
         route = _make_named_route(game_map)
         bus = _make_bus()
@@ -201,17 +198,63 @@ class TestFleetPanelRouteControls:
         panel.show()
         panel.rebuild([bus], [route])
 
-        row = panel._vehicle_rows[0]
-        assert panel.handle_route_dropdown(
-            row["route_dropdown"],
-            f"route:{route.id}",
-        ) == ("assign", bus, route)
-        assert panel.handle_route_dropdown(
-            row["route_dropdown"],
-            panel.UNASSIGN_OPTION_ID,
-        ) == ("unassign", bus, None)
+        panel.open_route_picker(bus)
+        assert panel.route_picker_open
+        assert len(panel._picker_rows) == 1
+        assert panel._picker_rows[0]["route"] is route
+        assert panel._picker_unassign_btn is not None
 
-    def test_traveling_vehicle_row_hides_route_dropdown(self):
+        assert panel.handle_picker_button(panel._picker_unassign_btn) == (
+            "unassign", bus, None,
+        )
+
+        panel.open_route_picker(bus)
+        route_btn = panel._picker_rows[0]["button"]
+        assert panel.handle_picker_button(route_btn) == ("assign", bus, route)
+
+    def test_route_picker_cancel_closes_without_action(self):
+        game_map = _make_flat_map()
+        route = _make_named_route(game_map)
+        bus = _make_bus()
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        panel.open_route_picker(bus)
+        assert panel.handle_picker_button(panel._picker_cancel_btn) == (
+            "cancel", bus, None,
+        )
+        assert not panel.route_picker_open
+
+    def test_route_picker_disables_incompatible_routes(self):
+        from src.core.map import FacilityData
+
+        game_map = _make_flat_map()
+        route_state = GameState(game_map=game_map)
+        stop_a = _make_stop(0, 0)
+        stop_b = _make_stop(5, 0)
+        farm = FacilityData(x=0, y=1, rows=1, cols=1, name="Farm", facility_type="farm")
+        stop_a.set_neighbour_object(farm)
+        stop_b.set_neighbour_object(farm)
+        game_map.get_tile(0, 0).set_content(stop_a)
+        game_map.get_tile(5, 0).set_content(stop_b)
+        route, _ = route_state.create_route([stop_a, stop_b])
+
+        bus = _make_bus()  # carries Passenger — no City on the route
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        panel.open_route_picker(bus)
+        route_btn = panel._picker_rows[0]["button"]
+        assert not route_btn.is_enabled
+        assert "no matching cargo" in route_btn.text
+
+    def test_traveling_vehicle_row_omits_assign_button(self):
         game_map = _make_flat_map()
         route = _make_named_route(game_map)
         bus = _make_bus()
@@ -224,4 +267,4 @@ class TestFleetPanelRouteControls:
         panel.rebuild([bus], [route])
 
         row = panel._vehicle_rows[0]
-        assert "route_dropdown" not in row
+        assert "assign_btn" not in row

@@ -711,6 +711,9 @@ class GameState:
             return False, "Route has no stops"
         if getattr(vehicle, "_state", VehicleState.IN_GARAGE) != VehicleState.IN_GARAGE:
             return False, "Vehicle must be idle to assign"
+        cargo_type = getattr(vehicle, "_cargo_type", None)
+        if cargo_type is not None and not route.accepts_cargo(cargo_type):
+            return False, "Route has no matching cargo for this vehicle"
         vehicle._route = route
         vehicle._state = VehicleState.NORMAL
         self._reset_vehicle_route_progress(vehicle, route, snap_to_start=True)

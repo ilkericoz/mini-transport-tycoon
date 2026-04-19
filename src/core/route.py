@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from src.core.map import Map
 
-from src.core.stop import Stop
+from src.core.stop import CARGO_CLASS_TO_KEY, Stop
 
 
 class Route:
@@ -146,6 +146,41 @@ class Route:
         else:
             self._path_segments = []
             self._full_path = []
+
+    def accepts_cargo(self, cargo_class: type) -> bool:
+        """Whether any stop on this route can source or sink ``cargo_class``.
+
+        Returns True for unknown cargo classes or when no stop has a
+        neighbour yet, so callers only reject cases where we can positively
+        prove no stop handles the cargo (e.g., a rice truck on a passenger
+        route).
+        """
+        key = CARGO_CLASS_TO_KEY.get(cargo_class)
+        if key is None:
+            return True
+
+        neighbours = [
+            stop.get_neighbour_object()
+            for stop in self.stops
+            if stop.get_neighbour_object() is not None
+        ]
+        if not neighbours:
+            return True
+
+        for target in neighbours:
+            if key == "passenger":
+                from src.core.map import CityData
+
+                if isinstance(target, CityData):
+                    return True
+            else:
+                produces = getattr(target, "produces", None)
+                consumes = getattr(target, "consumes", None)
+                if callable(produces) and key in produces():
+                    return True
+                if callable(consumes) and key in consumes():
+                    return True
+        return False
 
     def __repr__(self) -> str:
         stop_names = [f"({s.x},{s.y})" for s in self.stops]
