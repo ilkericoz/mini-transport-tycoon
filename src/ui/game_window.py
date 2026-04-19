@@ -67,8 +67,20 @@ class GameWindow:
         pygame.init()
         pygame.display.set_caption(self.TITLE)
 
+        # Reuse the current display size when a window already exists so
+        # recreating GameWindow (e.g. reset/load_game/demo) doesn't snap
+        # the player back to 1024x768 or out of fullscreen.
+        existing = pygame.display.get_surface()
+        if existing is not None:
+            screen_w, screen_h = existing.get_size()
+            is_fullscreen = bool(existing.get_flags() & pygame.FULLSCREEN)
+        else:
+            screen_w, screen_h = self.SCREEN_WIDTH, self.SCREEN_HEIGHT
+            is_fullscreen = False
+        display_flags = pygame.FULLSCREEN if is_fullscreen else pygame.RESIZABLE
+
         self._screen = pygame.display.set_mode(
-            (self.SCREEN_WIDTH, self.SCREEN_HEIGHT), pygame.RESIZABLE
+            (screen_w, screen_h), display_flags
         )
         self._clock = pygame.time.Clock()
         self._running = True
@@ -98,8 +110,8 @@ class GameWindow:
         self._camera = Camera(
             map_width_px=game_map.width * MapRenderer.TILE_SIZE,
             map_height_px=game_map.height * MapRenderer.TILE_SIZE,
-            screen_width=self.SCREEN_WIDTH,
-            screen_height=self.SCREEN_HEIGHT,
+            screen_width=screen_w,
+            screen_height=screen_h,
         )
         self._minimap = Minimap(
             game_map,
@@ -125,7 +137,7 @@ class GameWindow:
         self._hover_tile: tuple[int, int] | None = None
 
         self._game_state = game_state
-        self._ui_manager = pygame_gui.UIManager((self.SCREEN_WIDTH,self.SCREEN_HEIGHT), 'game/assets/theme.json')
+        self._ui_manager = pygame_gui.UIManager((screen_w, screen_h), 'game/assets/theme.json')
         self._mode = GameMode.NORMAL
         self._speed = SpeedType.NORMAL
         self._toolbar_buttons = {}
@@ -139,7 +151,7 @@ class GameWindow:
         self._create_speed_controls()
 
         self._resize_callbacks: list = []
-        self._is_fullscreen = False
+        self._is_fullscreen = is_fullscreen
         self._windowed_size: tuple[int, int] | None = None
 
     # ── Public ──────────────────────────────────────────────────

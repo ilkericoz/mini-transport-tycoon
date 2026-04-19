@@ -126,13 +126,17 @@ class PauseState(State):
         overlay.fill((0, 0, 0, 150))
         screen.blit(overlay, (0, 0))
 
-        current_size = screen.get_size()
-        font = pygame.font.Font(None, 64)
-        title = font.render("PAUSED", True, (255, 255, 255))
-        screen.blit(
-            title,
-            title.get_rect(center=(current_size[0] // 2, current_size[1] // 2 - 100)),
-        )
+        # Only show the "PAUSED" banner on the root pause view — when the
+        # save sub-view is active it replaces the pause menu rather than
+        # stacking on top of it.
+        if not self._save_menu_active:
+            current_size = screen.get_size()
+            font = pygame.font.Font(None, 64)
+            title = font.render("PAUSED", True, (255, 255, 255))
+            screen.blit(
+                title,
+                title.get_rect(center=(current_size[0] // 2, current_size[1] // 2 - 100)),
+            )
 
         self._update_layout(screen)
         if self._save_menu_active:

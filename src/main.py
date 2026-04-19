@@ -48,21 +48,25 @@ class Game:
 
     def reset(self) -> None:
         """Re-initialize the world and go back to main menu."""
+        windowed_size = self._window._windowed_size
         self._map = Map(width=self.MAP_WIDTH, height=self.MAP_HEIGHT)
         self._map.generate()
         self._game_state = GameState(game_map=self._map)
         self._terrain = Terrain(self._map)
         self._window = GameWindow(self._map, self._terrain, self._game_state)
+        self._window._windowed_size = windowed_size
         self.current_save_path = None
         self._state = MainMenuState(self)
 
     def load_game(self, filepath: str) -> None:
         """Load a saved game and transition to PlayState."""
         from src.states.play_state import PlayState
+        windowed_size = self._window._windowed_size
         self._game_state = GameState.load_game_state(filepath)
         self._map = self._game_state.game_map
         self._terrain = Terrain(self._map)
         self._window = GameWindow(self._map, self._terrain, self._game_state)
+        self._window._windowed_size = windowed_size
         self.current_save_path = filepath
         self._state = PlayState(self)
 

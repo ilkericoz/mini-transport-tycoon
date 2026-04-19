@@ -87,11 +87,13 @@ def build_demo_scenario(game) -> tuple[bool, str]:
 
 
 def _reinit_world(game) -> None:
+    windowed_size = game._window._windowed_size if game._window else None
     game._map = Map(width=game.MAP_WIDTH, height=game.MAP_HEIGHT)
     game._map.generate(seed=DEMO_SEED)
     game._game_state = GameState(game_map=game._map)
     game._terrain = Terrain(game._map)
     game._window = GameWindow(game._map, game._terrain, game._game_state)
+    game._window._windowed_size = windowed_size
     game.current_save_path = None
 
 
