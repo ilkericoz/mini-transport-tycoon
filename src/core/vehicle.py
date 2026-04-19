@@ -48,7 +48,8 @@ class Vehicle():
         current_x, current_y = self._current_position
         dx = destination_x - current_x
         dy = destination_y - current_y
-        if abs(dx) < 0.01 and abs(dy) < 0.01:
+        if (dx * dx + dy * dy) < 0.01:
+        # if abs(dx) < 0.01 and abs(dy) < 0.01:
             self._current_position = (destination_x, destination_y)
             if is_final_waypoint:
                 if hasattr(type(self._route), "advance_index"):

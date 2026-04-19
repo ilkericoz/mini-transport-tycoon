@@ -74,7 +74,13 @@ class Stop(TileContent):
         capacity = getattr(vehicle, "_capacity", 0)
         if cargo_type is None or capacity <= 0:
             return None
-
+        if cargo_type is Passenger:
+            amount = self.take_cargo("passenger", capacity)
+            if amount <= 0:
+                return None
+            cargo = Passenger(amount)
+            vehicle.load(cargo)
+            return cargo
         key = CARGO_CLASS_TO_KEY.get(cargo_type)
         if key is None:
             return None
@@ -99,9 +105,10 @@ class Stop(TileContent):
         cargo = vehicle.unload()
         neighbour = self._neighbour_object
 
-        if hasattr(neighbour, "receive_cargo"):
-            neighbour.receive_cargo(cargo)
-        elif hasattr(neighbour, "storage"):
+        # if hasattr(neighbour, "receive_cargo"):
+        #     neighbour.receive_cargo(cargo)
+        # elif hasattr(neighbour, "storage"):
+        if hasattr(neighbour, "storage"):
             key = CARGO_CLASS_TO_KEY.get(type(cargo))
             if key is not None:
                 neighbour.storage[key] = neighbour.storage.get(key, 0.0) + cargo.amount
