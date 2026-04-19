@@ -210,6 +210,14 @@ class GameState:
         self._tick_count += 1
         self._elapsed_game_time += game_speed
 
+        self._maintenance_accumulator += game_speed
+        self._production_accumulator += game_speed
+
+        while self._production_accumulator >= self.PRODUCTION_INTERVAL:
+            self._production_accumulator -= self.PRODUCTION_INTERVAL
+            self._tick_supply_demand()
+            self._tick_city_growth()
+
         occupancy = self._build_occupancy_snapshot()
         for vehicle in self._owned_vehicles:
             if vehicle._state != VehicleState.NORMAL:
@@ -220,18 +228,13 @@ class GameState:
             if getattr(vehicle, '_just_arrived', False):
                 self._handle_stop_arrival(vehicle)
 
-        self._maintenance_accumulator += game_speed
-        self._production_accumulator += game_speed
         while self._maintenance_accumulator >= self.VEHICLE_MAINTENANCE_INTERVAL:
             self._maintenance_accumulator -= self.VEHICLE_MAINTENANCE_INTERVAL
             self._charge_vehicle_maintenance()
             if self._is_over:
                 return
 
-        while self._production_accumulator >= self.PRODUCTION_INTERVAL:
-            self._production_accumulator -= self.PRODUCTION_INTERVAL
-            self._tick_supply_demand()
-            self._tick_city_growth()
+        
 
     MAX_VEHICLES_PER_TILE = 2
 
@@ -643,7 +646,9 @@ class GameState:
         cargo = stop.unload_vehicle(vehicle)
         if cargo is None:
             return 0
-
+        neighbour = stop.get_neighbour_object()
+        if hasattr(neighbour, "receive_cargo"):
+            neighbour.receive_cargo(cargo)
         income = self.calculate_delivery_income(cargo, distance)
         self.earn(income)
         if income > 0:
@@ -664,13 +669,27 @@ class GameState:
         current_stop = route.get_current_stop(getattr(vehicle, "_route_index", 0))
         if current_stop is None:
             return
+        # # Unload cargo and earn revenue
+        # if getattr(vehicle, '_cargo', None) is not None:
+        #     self.process_delivery(current_stop, vehicle)
+        neighbour = current_stop.get_neighbour_object()
+        cargo = getattr(vehicle, '_cargo', None)
+        cargo_type = getattr(vehicle, '_cargo_type', None)
 
-        # Unload cargo and earn revenue
-        if getattr(vehicle, '_cargo', None) is not None:
-            self.process_delivery(current_stop, vehicle)
+        if isinstance(neighbour, CityData):
+            if cargo is not None:
+                self.process_delivery(current_stop, vehicle)
+            if getattr(vehicle, '_cargo', None) is None and cargo_type is Passenger:
+                current_stop.load_vehicle(vehicle)
+        elif isinstance(neighbour, FacilityData):
+            current_stop.load_vehicle(vehicle)
 
-        # Load new cargo from the stop
-        current_stop.load_vehicle(vehicle)
+        else:
+            if getattr(vehicle, '_cargo', None) is not None:
+                self.process_delivery(current_stop, vehicle)
+            current_stop.load_vehicle(vehicle)
+        # # Load new cargo from the stop
+        # current_stop.load_vehicle(vehicle)
 
     # ── Route management ─────────────────────────────────────────
 

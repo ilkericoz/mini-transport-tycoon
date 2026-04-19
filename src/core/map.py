@@ -181,6 +181,8 @@ class CityData:
         from src.core.entities import Passenger, Rice
 
         amount = getattr(entity, "amount", 0.0)
+        if amount > 0:
+            self.demand = max(0, self.demand - int(amount))
         self.record_delivery(amount)
 
         if isinstance(entity, Rice):
