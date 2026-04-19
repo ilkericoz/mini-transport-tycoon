@@ -869,7 +869,7 @@ class PlayState(State):
             return
 
         if isinstance(tile.occupant, Stop):
-            self._selected_tile = tile
+            self._selected_tile = tile.occupant
             self._inspect_panel.show_stop(tile.occupant, screen_pos, screen_size)
             return
 

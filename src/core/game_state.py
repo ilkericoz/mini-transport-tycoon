@@ -530,7 +530,7 @@ class GameState:
     def is_road_used_in_route(self,x,y):
         for route in self._routes:
             if (x,y) in route._full_path:
-                return True
+                return True, route
         return False
 
     def demolish_road(self, x: int, y: int) -> str:

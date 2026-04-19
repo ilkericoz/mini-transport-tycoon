@@ -40,6 +40,7 @@ class InspectPanel:
         self._last_position = [screen_pos,screen_size]
         lines = [
             f"City: {city.name}",
+            f"Height: {self._game_state.terrain.get_height(city.x,city.y):.0f}",
             f"Population: {int(city.population)}",
             f"Demand: {city.demand}",
             f"Waiting passengers: {city.waiting_passengers:.0f}",
@@ -52,6 +53,7 @@ class InspectPanel:
         ftype = facility.facility_type.replace("_", " ").title()
         lines = [
             f"Facility: {ftype}",
+            f"Height: {self._game_state.terrain.get_height(facility.x,facility.y):.0f}",
             f"Name: {facility.name}",
             f"Status: {'Active' if facility.can_produce() else 'Idle'}",
             f"Output waiting: {self._facility_output_waiting(facility):.1f}",
@@ -86,6 +88,7 @@ class InspectPanel:
         self._last_position = [screen_pos,screen_size]
         lines = [
             f"Stop at ({stop.x}, {stop.y})",
+            f"Height: {self._game_state.terrain.get_height(stop.x,stop.y):.0f}",
             f"In route: {'Yes' if stop.is_part_of_route() else 'No'}",
         ]
 
@@ -138,6 +141,8 @@ class InspectPanel:
             f"Height: {tile.height:.0f}",
             f"Road: {'Yes' if tile.has_road else 'No'}",
         ]
+        if tile.has_road and self._game_state.is_road_used_in_route(tile.x,tile.y):
+            lines.append(f"In Route: {self._game_state.is_road_used_in_route(tile.x,tile.y)[1].id}")
         self._build(lines, screen_pos, screen_size)
     
     def update(self, entity):
