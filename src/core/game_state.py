@@ -95,6 +95,8 @@ class GameState:
         # Recent delivery events — consumed by UI for floating text
         self._recent_deliveries: list[tuple[int, float, float]] = []
 
+        self._pending_city_growth: list = []
+
         self._check_bankruptcy()
 
     @property
@@ -374,10 +376,12 @@ class GameState:
 
     def _tick_city_growth(self) -> None:
         for city in self._map.cities:
-            city.apply_growth_cycle(
+            grew = city.apply_growth_cycle(
                 game_map=self._map,
                 idle_traffic=self.CITY_IDLE_GROWTH_FACTOR,
             )
+            if grew:
+                self._pending_city_growth.append(city)
 
     def _get_nearby_stops_for_location(self, location) -> list[Stop]:
         location_tiles = tuple(location.get_tiles())
@@ -868,6 +872,10 @@ class GameState:
                 best_match = (segment_index, waypoint_index, point)
 
         return best_match
+    def consume_city_growth(self):
+        cities = self._pending_city_growth
+        self._pending_city_growth = []
+        return cities
 
     def save_game_state(self, filepath: str) -> None:
         """Persist the current state to disk."""
