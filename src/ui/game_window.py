@@ -334,6 +334,11 @@ class GameWindow:
                 btn.unselect()
     def update(self, dt) -> None:
         self._ui_manager.update(dt)
+        for city in self._game_state.consume_city_growth():
+            self.show_feedback_label(
+                f"{city.name} grew! Pop: {int(city.population)}",
+                duration=2.0
+            )
         if self._feedback_label:
             self._feedback_timer -= dt
             if self._feedback_timer <= 0:
