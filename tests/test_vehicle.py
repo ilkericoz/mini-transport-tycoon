@@ -125,7 +125,10 @@ class TestVehicle:
         flat_route, flat_start, _ = _make_straight_route(length=2)
         hill_route, hill_start, _ = _make_straight_route(
             length=2,
-            heights={(1, 0): 1.0, (2, 0): 1.0},
+            # Only the next waypoint is uphill; the final stop stays flat.
+            # This catches regressions where slowdown is based on the stop
+            # tile instead of the immediate travel step.
+            heights={(1, 0): 1.0},
         )
 
         flat_vehicle = _make_vehicle(
@@ -143,6 +146,9 @@ class TestVehicle:
         )
         hill_vehicle._state = VehicleState.NORMAL
         hill_vehicle._route = hill_route
+
+        assert flat_vehicle.get_slope_factor() == pytest.approx(1.0)
+        assert hill_vehicle.get_slope_factor() == pytest.approx(0.85)
 
         flat_steps = _travel_until_arrival(flat_vehicle)
         hill_steps = _travel_until_arrival(hill_vehicle)
