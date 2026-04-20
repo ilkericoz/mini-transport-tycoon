@@ -13,6 +13,8 @@ from src.ui.game_mode import GameMode
 
 
 class PlayState(State):
+    CAMERA_DRAG_BUTTONS = (2, 3)
+
     def __init__(self, game,screen_size:tuple[int,int]=(1024, 768)):
         super().__init__(game)
         self.screen_size=screen_size
@@ -25,6 +27,13 @@ class PlayState(State):
         self._drag_tiles = []         # list of (tile_x, tile_y) in the drag path
         self._is_dragging = False
         self._build_preview_cache: dict[bool, pygame.Surface] = {}
+
+        # Secondary-button drag pans the camera without colliding with
+        # left-button build and selection interactions.
+        self._camera_drag_button: int | None = None
+        self._camera_drag_origin: tuple[int, int] | None = None
+        self._camera_drag_last_pos: tuple[int, int] | None = None
+        self._camera_drag_moved = False
 
         self._ui_font = pygame.font.SysFont("consolas", 14)
 
@@ -194,6 +203,8 @@ class PlayState(State):
 
         mode = self.game._window.mode
         if event.type == pygame.MOUSEMOTION:
+            if self._camera_drag_button is not None:
+                self._update_camera_drag(event.pos)
             if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE,GameMode.ROUTE_BUILD,GameMode.DEMOLISH,GameMode.SELECT):
                 self._hover_tile = self.game._window.screen_to_tile(event.pos)
                 if self._is_dragging and self._drag_start:
@@ -202,6 +213,11 @@ class PlayState(State):
                 self._hover_tile = None
 
         elif event.type == pygame.MOUSEBUTTONDOWN:
+            if event.button in self.CAMERA_DRAG_BUTTONS:
+                if self._can_start_camera_drag(event.pos):
+                    self._start_camera_drag(event.button, event.pos)
+                return
+
             if self.game._window._ui_manager.get_hovering_any_element():
                 return
             if event.button == 1 and self.game._window.handle_minimap_click(event.pos):
@@ -213,8 +229,6 @@ class PlayState(State):
                 tx, ty = tile_pos
                 if event.button == 1:
                     result = self.game._game_state.terraform_raise(tx, ty)
-                elif event.button == 3:
-                    result = self.game._game_state.terraform_lower(tx, ty)
                 else:
                     result = None
                 if result and result != "success":
@@ -229,7 +243,7 @@ class PlayState(State):
 
             if mode == GameMode.DEMOLISH and tile_pos and event.button == 1:
                 self._demolish_mode(tile_pos)
-            if mode == GameMode.STOP_PLACE and tile_pos:
+            if mode == GameMode.STOP_PLACE and tile_pos and event.button == 1:
                 tx, ty = tile_pos
                 result = self.game._game_state.place_stop(tx,ty)
                 self.game._window.show_feedback_label(result.value.replace("_", " ").capitalize())
@@ -237,9 +251,6 @@ class PlayState(State):
             if mode == GameMode.ROUTE_BUILD and tile_pos:
                 if event.button == 1:
                     self._route_build_click(tile_pos)
-                    return
-                elif event.button == 3:
-                    self._route_build_confirm()
                     return
 
             if event.button == 1 and self._hover_tile:
@@ -249,6 +260,17 @@ class PlayState(State):
                     self._drag_tiles = [self._hover_tile]
 
         elif event.type == pygame.MOUSEBUTTONUP:
+            if event.button == self._camera_drag_button:
+                should_treat_as_click = (
+                    event.button == 3
+                    and self._camera_drag_origin == event.pos
+                    and not self._camera_drag_moved
+                )
+                self._stop_camera_drag()
+                if should_treat_as_click:
+                    self._handle_secondary_click_release(event.pos, mode)
+                return
+
             if event.button == 1 and self._is_dragging:
                 if mode == GameMode.ROAD_BUILD:
                     self._place_drag_roads()
@@ -462,6 +484,69 @@ class PlayState(State):
             tiles.append((ex, y))
 
         self._drag_tiles = tiles
+
+    def _can_start_camera_drag(self, pos: tuple[int, int]) -> bool:
+        if self.game._window._ui_manager.get_hovering_any_element():
+            return False
+
+        mx, my = pos
+        screen_size = self.game._window._screen.get_size()
+        if self.game._window._minimap.contains_point(mx, my, screen_size):
+            return False
+
+        return not self._point_in_toolbar(pos)
+
+    def _point_in_toolbar(self, pos: tuple[int, int]) -> bool:
+        _, screen_h = self.game._window._screen.get_size()
+        return pos[1] >= screen_h - self.game._window._bottom_panel_height
+
+    def _start_camera_drag(self, button: int, pos: tuple[int, int]) -> None:
+        self._camera_drag_button = button
+        self._camera_drag_origin = pos
+        self._camera_drag_last_pos = pos
+        self._camera_drag_moved = False
+
+    def _update_camera_drag(self, pos: tuple[int, int]) -> None:
+        if self._camera_drag_last_pos is None:
+            return
+
+        last_x, last_y = self._camera_drag_last_pos
+        dx = pos[0] - last_x
+        dy = pos[1] - last_y
+        self._camera_drag_last_pos = pos
+
+        if dx == 0 and dy == 0:
+            return
+
+        self._camera_drag_moved = True
+        self.game._window._camera.move(-dx, -dy)
+
+    def _stop_camera_drag(self) -> None:
+        self._camera_drag_button = None
+        self._camera_drag_origin = None
+        self._camera_drag_last_pos = None
+        self._camera_drag_moved = False
+
+    def _handle_secondary_click_release(
+        self,
+        pos: tuple[int, int],
+        mode: GameMode,
+    ) -> None:
+        tile_pos = self.game._window.screen_to_tile(pos)
+        if tile_pos is None:
+            return
+
+        if mode == GameMode.TERRAFORM:
+            tx, ty = tile_pos
+            result = self.game._game_state.terraform_lower(tx, ty)
+            if result and result != "success":
+                self.game._window.show_feedback_label(result)
+            elif result == "success":
+                self.game._window.show_feedback_label("Terraformed!", 1.0)
+            return
+
+        if mode == GameMode.ROUTE_BUILD:
+            self._route_build_confirm()
 
     def _place_drag_roads(self) -> None:
         """Place roads along the entire drag path."""
