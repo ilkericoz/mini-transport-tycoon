@@ -22,6 +22,7 @@ class CityData:
     _road_positions: set[tuple[int, int]] = field(default_factory=set, init=False, repr=False)
     _recent_traffic: float = field(default=0.0, init=False, repr=False)
     _expansion_progress: float = field(default=0.0, init=False, repr=False)
+    _last_new_road: tuple[int, int] | None = None
 
     PASSENGER_RATE: ClassVar[float] = 0.5   # passengers generated per production tick per 100 pop
     MAX_PASSENGERS: ClassVar[float] = 20.0  # cap per tick
@@ -137,6 +138,42 @@ class CityData:
         return False
 
     def expand(self, game_map: Map) -> bool:
+        if self._last_new_road is not None:
+            import random
+
+            rx, ry = self._last_new_road
+
+            directions = [(-1,0),(1,0),(0,-1),(0,1)]
+            random.shuffle(directions)
+
+            built_count = 0
+            max_builds = 2
+
+            for dx, dy in directions:
+                if built_count >= max_builds:
+                    break
+
+                bx, by = rx + dx, ry + dy
+
+                if not game_map.in_bounds(bx, by):
+                    continue
+
+                if self._is_blocked_by_other_location(game_map, bx, by):
+                    continue
+
+                tile = game_map.get_tile(bx, by)
+                if tile is None or tile.has_road:
+                    continue
+
+                if tile.occupant is not None and not isinstance(tile.occupant, Plain):
+                    continue
+
+                self._expanded_tiles.add((bx, by))
+                built_count += 1
+
+            self._last_new_road = None
+            return built_count > 0
+        
         occupied_tiles = set(self.get_tiles())
         candidates = set()
         for x, y in occupied_tiles:
@@ -173,6 +210,7 @@ class CityData:
                 for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]
             ):
                 self._road_positions.add((x, y))
+                self._last_new_road = (x, y)
             return True
 
         return False
