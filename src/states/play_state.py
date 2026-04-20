@@ -55,6 +55,7 @@ class PlayState(State):
         self._inspect_panel = InspectPanel(ui_mgr, self.game._game_state)
         self._finances_panel = FinancesPanel(ui_mgr, (screen_w, screen_h))
         self._finances_dirty = False
+        self._finances_snapshot = None
         self._hover_tooltip = HoverTooltip(self.game._map, self.game._game_state)
 
         # Panel toggle buttons in the top-right — rebuilt on resize.
@@ -108,6 +109,10 @@ class PlayState(State):
         self._route_panel.on_resize(width, height, self.game._game_state)
         self._finances_panel.on_resize(width, height, self.game._game_state)
         self._route_panel_snapshot = None
+        if self._finances_panel.visible:
+            self._finances_snapshot = self._finances_panel_state()
+        else:
+            self._finances_snapshot = None
 
     def handle_event(self, event) -> None:
         if (
@@ -167,6 +172,7 @@ class PlayState(State):
             if event.ui_element == self._finances_btn:
                 self._finances_panel.toggle()
                 self._finances_dirty = True
+                self._finances_snapshot = None
                 return
             if event.ui_element == self._routes_btn:
                 self._route_panel.toggle()
@@ -310,9 +316,19 @@ class PlayState(State):
             self._route_panel_snapshot = None
 
         # Rebuild finances panel when visible
-        if self._finances_panel.visible and self._finances_dirty:
+        finances_snapshot = self._finances_panel_state()
+        if (
+            self._finances_panel.visible
+            and (
+                self._finances_dirty
+                or finances_snapshot != self._finances_snapshot
+            )
+        ):
             self._finances_panel.rebuild(self.game._game_state)
             self._finances_dirty = False
+            self._finances_snapshot = finances_snapshot
+        elif not self._finances_panel.visible:
+            self._finances_snapshot = None
 
         # One-time low funds warning popup
         warning = self.game._game_state.check_low_funds_warning()
@@ -324,6 +340,21 @@ class PlayState(State):
             self.game.change_state(GameOverState(self.game))
         if self._inspect_panel.visible:
             self._inspect_panel.update(self._selected_tile)
+
+    def _finances_panel_state(self) -> tuple:
+        game_state = self.game._game_state
+        return (
+            getattr(game_state, "player_capital", 0),
+            getattr(game_state, "total_income", 0.0),
+            getattr(game_state, "total_expenses", 0.0),
+            tuple(sorted(getattr(game_state, "income_log", {}).items())),
+            tuple(sorted(getattr(game_state, "expense_log", {}).items())),
+            getattr(game_state, "recurring_vehicle_maintenance", 0.0),
+            getattr(game_state, "vehicle_maintenance_interval", 0.0),
+            len(getattr(game_state, "owned_vehicles", [])),
+            len(getattr(game_state, "routes", [])),
+            len(getattr(game_state, "stops", [])),
+        )
 
     def render(self, screen) -> None:
         self.game._window.render_world()
