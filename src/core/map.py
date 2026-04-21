@@ -22,6 +22,7 @@ class CityData:
     _road_positions: set[tuple[int, int]] = field(default_factory=set, init=False, repr=False)
     _recent_traffic: float = field(default=0.0, init=False, repr=False)
     _expansion_progress: float = field(default=0.0, init=False, repr=False)
+    _demand_regen_accumulator: float = field(default=0.0, init=False, repr=False)
     _last_new_road: tuple[int, int] | None = None
 
     PASSENGER_RATE: ClassVar[float] = 0.5   # passengers generated per production tick per 100 pop
@@ -29,6 +30,9 @@ class CityData:
     GROWTH_RATE: ClassVar[float] = 0.01
     TRAFFIC_NORMALIZATION: ClassVar[float] = 10.0
     EXPANSION_THRESHOLD: ClassVar[float] = 1.0
+    MAX_POPULATION: ClassVar[float] = 1000.0
+    DEMAND_REGEN_RATE: ClassVar[float] = 0.5   # units regenerated per growth cycle
+    DEMAND_CAP: ClassVar[int] = 100
 
     def __post_init__(self) -> None:
         self._road_positions = self._generate_cross_roads()
@@ -90,7 +94,13 @@ class CityData:
 
     def update(self, supply_factor: float = 1.0) -> None:
         growth = self.population * self.GROWTH_RATE * max(supply_factor, 0.0)
-        self.population = min(self.population + growth, self.demand)
+        self.population = min(self.population + growth, self.MAX_POPULATION)
+
+        self._demand_regen_accumulator += self.DEMAND_REGEN_RATE
+        whole = int(self._demand_regen_accumulator)
+        if whole > 0:
+            self.demand = min(self.DEMAND_CAP, self.demand + whole)
+            self._demand_regen_accumulator -= whole
 
     def record_delivery(self, amount: float) -> None:
         if amount > 0:
