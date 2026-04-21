@@ -118,6 +118,27 @@ def test_delivery_revenue_is_added_to_player_capital():
     assert city.population == pytest.approx(101.0)
 
 
+def test_delivery_income_scales_with_city_demand():
+    saturated = _make_city(population=100, demand=0)
+    stop_sat = _make_stop()
+    stop_sat.set_neighbour_object(saturated)
+    vehicle_sat = _make_vehicle(load=Rice(5), cargo_type=Rice)
+    state = GameState(player_capital=1000)
+
+    income_saturated = state.process_delivery(stop_sat, vehicle_sat)
+
+    hungry = _make_city(population=100, demand=100)
+    stop_hungry = _make_stop()
+    stop_hungry.set_neighbour_object(hungry)
+    vehicle_hungry = _make_vehicle(load=Rice(5), cargo_type=Rice)
+
+    income_hungry = state.process_delivery(stop_hungry, vehicle_hungry)
+
+    assert income_saturated == 2  # 10% floor of full 20
+    assert income_hungry == 20  # full rate
+    assert income_saturated < income_hungry
+
+
 def test_stop_loads_goods_from_inventory_using_class_key_mapping():
     stop = _make_stop()
     stop.set_neighbour_object(_make_facility())
