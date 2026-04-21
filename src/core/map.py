@@ -318,6 +318,18 @@ class FacilityData:
         self.storage[cargo_type] = available - taken
         return taken
 
+    def receive_cargo(self, entity) -> None:
+        from src.core.stop import CARGO_CLASS_TO_KEY
+
+        cargo_type = CARGO_CLASS_TO_KEY.get(type(entity))
+        if cargo_type is None or cargo_type not in self.consumes():
+            return
+        amount = getattr(entity, "amount", 0.0)
+        if amount <= 0:
+            return
+        current = self.storage.get(cargo_type, 0.0)
+        self.storage[cargo_type] = min(self.MAX_STORAGE, current + amount)
+
     def trigger_completion_pulse(self) -> None:
         self.pulse_timer = self.PULSE_DURATION
 

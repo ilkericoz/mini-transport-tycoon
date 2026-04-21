@@ -700,6 +700,11 @@ class GameState:
             if getattr(vehicle, '_cargo', None) is None and cargo_type is Passenger:
                 current_stop.load_vehicle(vehicle)
         elif isinstance(neighbour, FacilityData):
+            if cargo is not None:
+                from src.core.stop import CARGO_CLASS_TO_KEY
+                cargo_key = CARGO_CLASS_TO_KEY.get(type(cargo))
+                if cargo_key is not None and cargo_key in neighbour.consumes():
+                    self.process_delivery(current_stop, vehicle)
             current_stop.load_vehicle(vehicle)
 
         else:
