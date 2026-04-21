@@ -1,23 +1,27 @@
-"""Demo scenario — a pre-configured farm→city rice delivery.
+"""Demo scenario — a pre-configured multi-route starter network.
 
 Used by the main-menu "Play Demo" button so the player can watch the
-economy loop without building everything from scratch. Not part of the
+full economy loop (farm→city rice, mine→steel_mill iron, steel_mill→city
+steel) without building everything from scratch. Not part of the
 base-spec gameplay; it's a dev/testability aid that doubles as a
 presentation-ready scenario.
 
-The setup picks a farm and its nearest city on a fixed-seed map, forces
-a flat L-corridor between their edges, lays roads through the corridor,
-places a stop at each end, and registers a circular route between the
-two stops. The game starts paused so the player can read what's there.
+Tuning: edit ROUTES_CONFIG to add, remove, or resize routes. Each entry
+describes one loop — source entity → target entity, which truck variant
+runs it, how many trucks, and an initial cargo seed so the first trip
+isn't empty. `source`/`target` is a facility_type ("farm", "mine",
+"steel_mill") or the literal "city".
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
 
 from src.core.action_stop_result import ActionStopResult
 from src.core.game_state import GameState
 from src.core.heavy_goods import HeavyGoods
 from src.core.heavy_goods_type import HeavyGoodsType
-from src.core.map import FacilityData, Map
+from src.core.map import CityData, FacilityData, Map
 from src.core.place_road_result import PlaceRoadResult
 from src.core.speed_type import SpeedType
 from src.core.terrain import Terrain
@@ -26,26 +30,65 @@ from src.ui.game_window import GameWindow
 DEMO_SEED = 42
 
 
-def build_demo_scenario(game) -> tuple[bool, str]:
-    """Re-initialize `game` with a ready-to-play farm→city route.
+@dataclass
+class RouteSpec:
+    source: str                       # "farm" / "mine" / "steel_mill" / "city"
+    target: str                       # same
+    truck: HeavyGoodsType
+    cargo_key: str                    # "rice" / "iron_ore" / "steel"
+    truck_count: int = 1
+    seed_cargo: float = 0.0           # pre-stocked at the source stop
 
-    Returns (ok, message). On failure the game is still usable — the
-    map regeneration already happened — but the route won't exist.
+
+# Edit this list to reshape the demo network.
+ROUTES_CONFIG: list[RouteSpec] = [
+    RouteSpec("farm",       "city",       HeavyGoodsType.RICE_SMALL,  "rice",     truck_count=2, seed_cargo=250.0),
+    RouteSpec("mine",       "steel_mill", HeavyGoodsType.IRON_SMALL,  "iron_ore", truck_count=2, seed_cargo=300.0),
+    RouteSpec("steel_mill", "city",       HeavyGoodsType.STEEL_SMALL, "steel",    truck_count=1, seed_cargo=120.0),
+]
+
+
+def build_demo_scenario(game) -> tuple[bool, str]:
+    """Re-initialize `game` with a ready-to-play multi-route network.
+
+    Returns (ok, message). On failure the map is still usable — the
+    regeneration already happened — but some or all routes may be missing.
     """
     _reinit_world(game)
 
-    farm = _find_facility(game._map, "farm")
-    if farm is None or not game._map.cities:
-        return False, "Demo: map is missing a farm or city"
+    if not game._map.cities or not game._map.facilities:
+        return False, "Demo: map is missing cities or facilities"
 
-    city = min(game._map.cities, key=lambda c: _manhattan(farm, c))
+    used_cities: set[int] = set()
+    built = 0
 
-    farm_tile = _pick_adjacent_empty_tile(game._map, farm, toward=_center(city))
-    city_tile = _pick_adjacent_empty_tile(game._map, city, toward=_center(farm))
-    if farm_tile is None or city_tile is None:
-        return False, "Demo: no free tile next to farm or city"
+    for spec in ROUTES_CONFIG:
+        ok, err = _build_route(game, spec, used_cities)
+        if not ok:
+            return False, err
+        built += 1
 
-    path = _l_path(farm_tile, city_tile)
+    game._game_state.pause()
+    game._window.set_speed(SpeedType.PAUSE)
+
+    return True, f"Demo ready: {built} routes running. Press NORMAL to start."
+
+
+def _build_route(game, spec: RouteSpec, used_cities: set[int]) -> tuple[bool, str]:
+    source = _resolve_entity(game._map, spec.source, used_cities, near=None)
+    if source is None:
+        return False, f"Demo: no {spec.source} for route"
+
+    target = _resolve_entity(game._map, spec.target, used_cities, near=source)
+    if target is None:
+        return False, f"Demo: no {spec.target} for route"
+
+    src_tile = _pick_adjacent_empty_tile(game._map, source, toward=_center(target))
+    dst_tile = _pick_adjacent_empty_tile(game._map, target, toward=_center(source))
+    if src_tile is None or dst_tile is None:
+        return False, f"Demo: no adjacent tile for {spec.source}→{spec.target}"
+
+    path = _l_path(src_tile, dst_tile)
     _flatten_path(game._map, path)
 
     for x, y in path:
@@ -53,37 +96,43 @@ def build_demo_scenario(game) -> tuple[bool, str]:
         if result not in (PlaceRoadResult.SUCCESS, PlaceRoadResult.TILE_OCCUPIED):
             return False, f"Demo: road failed at ({x},{y}): {result.value}"
 
-    farm_res = game._game_state.place_stop(*farm_tile)
-    if farm_res != ActionStopResult.SUCCESS:
-        return False, f"Demo: farm stop failed ({farm_res.value})"
-    city_res = game._game_state.place_stop(*city_tile)
-    if city_res != ActionStopResult.SUCCESS:
-        return False, f"Demo: city stop failed ({city_res.value})"
+    src_res = game._game_state.place_stop(*src_tile)
+    if src_res != ActionStopResult.SUCCESS:
+        return False, f"Demo: source stop failed ({src_res.value})"
+    dst_res = game._game_state.place_stop(*dst_tile)
+    if dst_res != ActionStopResult.SUCCESS:
+        return False, f"Demo: target stop failed ({dst_res.value})"
 
-    stops = list(game._game_state.stops)
-    route, msg = game._game_state.create_route(stops)
+    stops = game._game_state.stops
+    src_stop, dst_stop = stops[-2], stops[-1]
+
+    route, msg = game._game_state.create_route([src_stop, dst_stop])
     if route is None:
         return False, f"Demo: route failed ({msg})"
 
-    # HeavyGoods derives cargo_type from vehicle_type.cargo_class since
-    # #94, so RICE_SMALL already maps to Rice without passing cargo_type.
-    truck = HeavyGoods(
-        direction=0,
-        current_position=farm_tile,
-        vehicle_type=HeavyGoodsType.RICE_SMALL,
-    )
-    bought, _ = game._game_state.purchase_vehicle(truck)
-    if bought:
+    if spec.seed_cargo > 0:
+        src_stop.add_cargo(spec.cargo_key, spec.seed_cargo)
+
+    for _ in range(spec.truck_count):
+        truck = HeavyGoods(
+            direction=0,
+            current_position=src_tile,
+            vehicle_type=spec.truck,
+        )
+        bought, reason = game._game_state.purchase_vehicle(truck)
+        if not bought:
+            return False, f"Demo: can't buy {spec.truck.name} ({reason})"
         game._game_state.assign_vehicle_to_route(truck, route)
-        # Pre-seed the farm stop and load on trip start so the first
-        # leg is a real delivery, not an empty shake-down run.
-        stops[0].add_cargo("rice", 5.0)
-        stops[0].load_vehicle(truck)
+        src_stop.load_vehicle(truck)
 
-    game._game_state.pause()
-    game._window.set_speed(SpeedType.PAUSE)
+    # Steel mills need iron_ore in storage before they produce steel, so
+    # seed a buffer for any route whose source is a steel mill — otherwise
+    # the steel→city leg stays empty until the feeder iron route catches up.
+    if isinstance(source, FacilityData) and source.facility_type == "steel_mill":
+        source.storage["iron_ore"] = source.storage.get("iron_ore", 0.0) + 20.0
+        source.storage["steel"] = source.storage.get("steel", 0.0) + 10.0
 
-    return True, f"Demo ready: {farm.name.title()} → {city.name} (rice). Press NORMAL to start."
+    return True, ""
 
 
 def _reinit_world(game) -> None:
@@ -97,11 +146,25 @@ def _reinit_world(game) -> None:
     game.current_save_path = None
 
 
-def _find_facility(game_map: Map, facility_type: str) -> FacilityData | None:
-    for f in game_map.facilities:
-        if f.facility_type == facility_type:
-            return f
-    return None
+def _resolve_entity(game_map: Map, kind: str, used_cities: set[int], near):
+    """Pick an entity of `kind`. Cities round-robin via `used_cities`;
+    facilities pick the nearest matching `facility_type` to `near`."""
+    if kind == "city":
+        pool = list(game_map.cities)
+        candidates = [c for c in pool if id(c) not in used_cities] or pool
+    else:
+        candidates = [f for f in game_map.facilities if f.facility_type == kind]
+
+    if not candidates:
+        return None
+
+    if near is not None:
+        candidates.sort(key=lambda e: _manhattan(e, near))
+
+    chosen = candidates[0]
+    if isinstance(chosen, CityData):
+        used_cities.add(id(chosen))
+    return chosen
 
 
 def _center(entity) -> tuple[float, float]:
