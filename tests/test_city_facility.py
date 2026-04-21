@@ -30,11 +30,22 @@ class TestCityData:
         city.update(supply_factor=1.0)
         assert city.population > 50
 
-    def test_update_capped_at_demand(self):
+    def test_update_capped_at_max_population(self):
         city = self._make_city(population=99, demand=100)
-        for _ in range(200):
+        for _ in range(2000):
             city.update(supply_factor=1.0)
-        assert city.population <= 100
+        assert city.population <= CityData.MAX_POPULATION
+
+    def test_update_does_not_clamp_population_to_demand(self):
+        city = self._make_city(population=50, demand=0)
+        city.update(supply_factor=1.0)
+        assert city.population > 50
+
+    def test_update_regenerates_demand(self):
+        city = self._make_city(population=50, demand=0)
+        for _ in range(10):
+            city.update(supply_factor=1.0)
+        assert city.demand > 0
 
     def test_receive_rice(self):
         city = self._make_city(population=50)
