@@ -661,9 +661,13 @@ class GameState:
         if cargo is None:
             return 0
         neighbour = stop.get_neighbour_object()
+        demand_multiplier = 1.0
+        if isinstance(neighbour, CityData):
+            ratio = neighbour.demand / CityData.DEMAND_CAP
+            demand_multiplier = max(0.1, min(1.0, ratio))
         if hasattr(neighbour, "receive_cargo"):
             neighbour.receive_cargo(cargo)
-        income = self.calculate_delivery_income(cargo, distance)
+        income = int(self.calculate_delivery_income(cargo, distance) * demand_multiplier)
         self.earn(income)
         if income > 0:
             self._recent_deliveries.append((income, float(stop.x), float(stop.y)))
