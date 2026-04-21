@@ -903,6 +903,10 @@ class GameState:
             "elapsed_game_time": self._elapsed_game_time,
             "tick_count": self._tick_count,
             "routes": [self._serialize_route(route) for route in self._routes],
+            "income_log": self._serialize_json_value(self._income_log),
+            "expense_log": self._serialize_json_value(self._expense_log),
+            "total_income": self._total_income,
+            "total_expenses": self._total_expenses,
             "map": self._serialize_map(self._map),
         }
 
@@ -923,6 +927,16 @@ class GameState:
         )
         state._restore_loaded_stops()
         state._restore_loaded_routes(payload.get("routes", []))
+        state._income_log = {
+            str(key): float(value)
+            for key, value in payload.get("income_log", {}).items()
+        }
+        state._expense_log = {
+            str(key): float(value)
+            for key, value in payload.get("expense_log", {}).items()
+        }
+        state._total_income = float(payload.get("total_income", 0.0))
+        state._total_expenses = float(payload.get("total_expenses", 0.0))
         return state
 
     def _restore_loaded_stops(self) -> None:
