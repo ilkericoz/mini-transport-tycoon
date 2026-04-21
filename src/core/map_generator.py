@@ -176,6 +176,7 @@ class MapGenerator:
                 x=x, y=y,
                 rows=self.CITY_SIZE, cols=self.CITY_SIZE,
                 name=names[i % len(names)],
+                population=rng.randint(20, 50),
             )
             game_map.cities.append(city)
             placed.append((x, y, self.CITY_SIZE, self.CITY_SIZE))
