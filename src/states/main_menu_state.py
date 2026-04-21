@@ -24,10 +24,19 @@ class MainMenuState(State):
             if event.ui_element == self.buttons[0]:
                 self.game.change_state(PlayState(self.game))
             elif event.ui_element == self.buttons[1]:
-                self._load_game()
+                self._play_demo()
             elif event.ui_element == self.buttons[2]:
+                self._load_game()
+            elif event.ui_element == self.buttons[3]:
                 pygame.quit()
                 exit()
+
+    def _play_demo(self) -> None:
+        from src.infra.demo_scenario import build_demo_scenario
+        ok, msg = build_demo_scenario(self.game)
+        play = PlayState(self.game)
+        self.game.change_state(play)
+        self.game._window.show_feedback_label(msg, 5.0)
 
     def _load_game(self) -> None:
         from src.states.load_game_state import LoadGameState
@@ -55,7 +64,7 @@ class MainMenuState(State):
         button_width = 200
         button_height = 50
         button_spacing = 20
-        main_menu_buttons_names = ['New Game','Load Game','Exit']
+        main_menu_buttons_names = ['New Game', 'Play Demo', 'Load Game', 'Exit']
         buttons=[]
         for i, text in enumerate(main_menu_buttons_names):
             rect = pygame.Rect(0, 0, button_width, button_height)
@@ -72,6 +81,10 @@ class MainMenuState(State):
 
     def _update_layout(self, screen) -> None:
         width, height = screen.get_size()
+
+        if (width, height) != self.screen_size:
+            self.manager.set_window_resolution((width, height))
+            self.screen_size = (width, height)
 
         center_x = width // 2
         center_y = height // 2

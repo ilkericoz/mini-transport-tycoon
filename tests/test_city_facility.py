@@ -30,17 +30,58 @@ class TestCityData:
         city.update(supply_factor=1.0)
         assert city.population > 50
 
-    def test_update_capped_at_demand(self):
+    def test_update_capped_at_max_population(self):
         city = self._make_city(population=99, demand=100)
-        for _ in range(200):
+        for _ in range(2000):
             city.update(supply_factor=1.0)
-        assert city.population <= 100
+        assert city.population <= CityData.MAX_POPULATION
+
+    def test_update_does_not_clamp_population_to_demand(self):
+        city = self._make_city(population=50, demand=0)
+        city.update(supply_factor=1.0)
+        assert city.population > 50
+
+    def test_update_regenerates_demand(self):
+        city = self._make_city(population=50, demand=0)
+        for _ in range(10):
+            city.update(supply_factor=1.0)
+        assert city.demand > 0
 
     def test_receive_rice(self):
         city = self._make_city(population=50)
         rice = Rice(10.0)
         city.receive_cargo(rice)
         assert city.population == 52.0  # 50 + 10 * 0.2
+
+    def test_facility_receives_consumed_cargo_into_storage(self):
+        from src.core.entities import IronOre
+
+        mill = FacilityData(
+            x=0, y=0, rows=2, cols=2,
+            name="mill", facility_type="steel_mill",
+        )
+        mill.receive_cargo(IronOre(5.0))
+        assert mill.storage.get("iron_ore", 0.0) == 5.0
+
+    def test_facility_ignores_non_consumed_cargo(self):
+        from src.core.entities import Steel
+
+        farm = FacilityData(
+            x=0, y=0, rows=2, cols=2,
+            name="farm", facility_type="farm",
+        )
+        farm.receive_cargo(Steel(5.0))
+        assert farm.storage.get("steel", 0.0) == 0.0
+
+    def test_facility_receive_cargo_clamped_at_max_storage(self):
+        from src.core.entities import IronOre
+
+        mill = FacilityData(
+            x=0, y=0, rows=2, cols=2,
+            name="mill", facility_type="steel_mill",
+        )
+        mill.receive_cargo(IronOre(100.0))
+        assert mill.storage["iron_ore"] == FacilityData.MAX_STORAGE
 
     def test_receive_passenger(self):
         city = self._make_city(population=50)

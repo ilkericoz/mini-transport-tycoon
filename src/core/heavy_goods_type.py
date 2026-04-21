@@ -1,5 +1,8 @@
 from enum import Enum
 
+from src.core.entities import IronOre, Rice, Steel
+
+
 class HeavyGoodsType(Enum):
     STEEL_LARGE = ('steel_large',100,100,0.06,200,2000,600,20)
     STEEL_SMALL = ('steel_small',100,100,0.1,100,1200,400,12)
@@ -17,3 +20,23 @@ class HeavyGoodsType(Enum):
         self.price = price
         self.gas_capacity= gas_capacity
         self.maintenance_cost=maintenance_cost
+
+    @property
+    def cargo_class(self) -> type:
+        """Return the cargo class this truck type carries.
+
+        Derived from the enum name prefix so adding e.g. COAL_LARGE only
+        requires updating this mapping once.
+        """
+        prefix = self.name.split('_', 1)[0]
+        mapping = {
+            'STEEL': Steel,
+            'RICE': Rice,
+            'IRON': IronOre,
+        }
+        try:
+            return mapping[prefix]
+        except KeyError as exc:
+            raise ValueError(
+                f"HeavyGoodsType.{self.name} has no cargo class mapping"
+            ) from exc

@@ -110,6 +110,19 @@ class TestAssignVehicleToRoute:
         ok, msg = state.assign_vehicle_to_route(v, route)
         assert ok is False
 
+    def test_assign_rejects_vehicle_that_is_not_idle(self):
+        game_map = _make_flat_map()
+        state = GameState(game_map=game_map)
+        route, _, _ = _make_route_with_stops(game_map)
+        state._routes.append(route)
+
+        v = _make_vehicle(state=VehicleState.NORMAL)
+        state._owned_vehicles.append(v)
+
+        ok, msg = state.assign_vehicle_to_route(v, route)
+        assert ok is False
+        assert msg == "Vehicle must be idle to assign"
+
 
 # ── Unassign tests ────────────────────────────────────────────────────────────
 
@@ -244,6 +257,32 @@ class TestDeleteRouteIdlesVehicles:
         state.delete_route(route)
         assert v2._state == VehicleState.IN_GARAGE  # unchanged
         assert v2._route is None  # was never assigned
+
+    def test_update_route_resets_assigned_vehicle_progress(self):
+        game_map = _make_flat_map()
+        state = GameState(game_map=game_map)
+        stop_a = _make_stop(0, 0)
+        stop_b = _make_stop(3, 0)
+        stop_c = _make_stop(5, 0)
+        game_map.get_tile(0, 0).set_content(stop_a)
+        game_map.get_tile(3, 0).set_content(stop_b)
+        game_map.get_tile(5, 0).set_content(stop_c)
+
+        route, _ = state.create_route([stop_a, stop_b])
+        v = _make_vehicle(speed=1.0, gasoline_liters=500)
+        state._owned_vehicles.append(v)
+        state.assign_vehicle_to_route(v, route)
+        v._current_position = (3.0, 0.0)
+
+        updated, message = state.update_route(route, [stop_a, stop_c])
+        target, _ = v._next_target()
+
+        assert updated is True
+        assert message == "Route updated"
+        assert v._route is route
+        assert v._current_position == (3.0, 0.0)
+        assert v._route_index == 0
+        assert target == (4.0, 0.0)
 
 
 # ── Travel integration ────────────────────────────────────────────────────────

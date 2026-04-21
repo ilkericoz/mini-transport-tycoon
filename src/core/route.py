@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from src.core.map import Map
 
-from src.core.stop import Stop
+from src.core.stop import CARGO_CLASS_TO_KEY, Stop
 
 
 class Route:
@@ -25,6 +25,7 @@ class Route:
         self.stops: list[Stop] = list(stops)
         self.loop: bool = loop
         self.current_index: int = 0
+        self._game_map: Map | None = game_map
         self._path_segments: list[list[tuple[int, int]]] = []
         self._full_path: list[tuple[int, int]] = []
 
@@ -33,8 +34,16 @@ class Route:
 
     # ── path building ───────────────────────────────────────────
 
+    def _normalize_index(self, index: int | None) -> int:
+        if not self.stops:
+            return 0
+        if index is None:
+            index = self.current_index
+        return max(0, min(int(index), len(self.stops) - 1))
+
     def _build_paths(self, game_map: Map) -> None:
         """Compute road-tile paths between consecutive stops."""
+        self._game_map = game_map
         self._path_segments = []
         self._full_path = []
 
@@ -57,19 +66,38 @@ class Route:
 
     # ── stop traversal (used by Vehicle.travel) ──────────────────
 
-    def get_current_stop(self) -> Stop:
-        return self.stops[self.current_index]
+    def get_current_stop(self, index: int | None = None) -> Stop | None:
+        if not self.stops:
+            return None
+        return self.stops[self._normalize_index(index)]
 
-    def get_next_stop(self) -> Stop | None:
-        if self.current_index + 1 < len(self.stops):
-            return self.stops[self.current_index + 1]
+    def get_next_stop(self, index: int | None = None) -> Stop | None:
+        if len(self.stops) < 2:
+            return None
+        current_index = self._normalize_index(index)
+        if current_index + 1 < len(self.stops):
+            return self.stops[current_index + 1]
         return self.stops[0] if self.loop else None
 
     def advance(self) -> None:
-        if self.current_index + 1 < len(self.stops):
-            self.current_index += 1
-        elif self.loop:
-            self.current_index = 0
+        self.current_index = self.advance_index(self.current_index)
+
+    def advance_index(self, index: int) -> int:
+        if not self.stops:
+            return 0
+        current_index = self._normalize_index(index)
+        if current_index + 1 < len(self.stops):
+            return current_index + 1
+        return 0 if self.loop else current_index
+
+    def get_current_segment(self, index: int | None = None) -> list[tuple[int, int]]:
+        """Return the road-tile waypoints for the leg to the next stop."""
+        if not self._path_segments:
+            return []
+        current_index = self._normalize_index(index)
+        if 0 <= current_index < len(self._path_segments):
+            return self._path_segments[current_index]
+        return []
 
     # ── queries ─────────────────────────────────────────────────
 
@@ -101,6 +129,58 @@ class Route:
             else:
                 self._path_segments = []
                 self._full_path = []
+                self.current_index = 0
+
+    def replace_stops(self, stops: list[Stop], game_map: Map | None) -> None:
+        self.stops = list(stops)
+        self._game_map = game_map
+        if not self.stops:
+            self.current_index = 0
+            self._path_segments = []
+            self._full_path = []
+            return
+
+        self.current_index = min(self.current_index, len(self.stops) - 1)
+        if game_map is not None and len(self.stops) >= 2:
+            self._build_paths(game_map)
+        else:
+            self._path_segments = []
+            self._full_path = []
+
+    def accepts_cargo(self, cargo_class: type) -> bool:
+        """Whether any stop on this route can source or sink ``cargo_class``.
+
+        Returns True for unknown cargo classes or when no stop has a
+        neighbour yet, so callers only reject cases where we can positively
+        prove no stop handles the cargo (e.g., a rice truck on a passenger
+        route).
+        """
+        key = CARGO_CLASS_TO_KEY.get(cargo_class)
+        if key is None:
+            return True
+
+        neighbours = [
+            stop.get_neighbour_object()
+            for stop in self.stops
+            if stop.get_neighbour_object() is not None
+        ]
+        if not neighbours:
+            return True
+
+        for target in neighbours:
+            if key == "passenger":
+                from src.core.map import CityData
+
+                if isinstance(target, CityData):
+                    return True
+            else:
+                produces = getattr(target, "produces", None)
+                consumes = getattr(target, "consumes", None)
+                if callable(produces) and key in produces():
+                    return True
+                if callable(consumes) and key in consumes():
+                    return True
+        return False
 
     def __repr__(self) -> str:
         stop_names = [f"({s.x},{s.y})" for s in self.stops]

@@ -3,6 +3,9 @@ from src.core.route import Route
 from src.ui.sprite import Sprite
 
 class Vehicle():
+    HILL_SLOWDOWN_FACTOR = 0.15
+    MIN_UPHILL_SPEED_FACTOR = 0.3
+
     def __init__(self, speed: float, maintenance_cost: int, capacity: float, direction: int, gasoline_liters: float, gasoline_capacity: float, price: int, age: int, name: str,sprite_size: tuple[int,int], current_position: tuple[int,int],maintenance_level,
                  cargo_type,
                  load=None
@@ -19,7 +22,7 @@ class Vehicle():
         self._price = price
         self._age = age
         self._name = name
-        self._sprite = Sprite(f'assets/images/{name}.png',sprite_size[0],sprite_size[1])
+        self._sprite = Sprite(f'game/assets/images/{name}.png',sprite_size[0],sprite_size[1])
         self._current_position = current_position
         self._maintenance_interval = maintenance_interval
         self._state = state
@@ -27,6 +30,9 @@ class Vehicle():
         self._maintenance_level = maintenance_level
         self._just_arrived = False
         self._delivery_distance = 0.0
+        self._sprite_col = 0  # 0=down, 1=up, 2=left, 3=right
+        self._waypoint_index = 1
+        self._route_index = 0
 
     def travel(self,game_speed=1) -> bool:
         self._just_arrived = False
@@ -34,23 +40,40 @@ class Vehicle():
             return False
         if self._route is None or not self._route.stops:
             return False
-        next_stop = self._route.get_next_stop()
-        if next_stop is None:
+
+        target, is_final_waypoint = self._next_target()
+        if target is None:
             return False
-        destination_x = next_stop.x
-        destination_y = next_stop.y
+        destination_x, destination_y = target
         current_x, current_y = self._current_position
         dx = destination_x - current_x
         dy = destination_y - current_y
-        if abs(dx) < 0.01 and abs(dy) < 0.01:
+        if (dx * dx + dy * dy) < 0.01:
+        # if abs(dx) < 0.01 and abs(dy) < 0.01:
             self._current_position = (destination_x, destination_y)
-            self._route.advance()
-            self._gasoline_liters = self._gasoline_capacity
-            self._just_arrived = True
+            if is_final_waypoint:
+                if hasattr(type(self._route), "advance_index"):
+                    self._route_index = self._route.advance_index(
+                        getattr(self, "_route_index", 0)
+                    )
+                else:
+                    self._route.advance()
+                    self._route_index = getattr(self._route, "current_index", 0)
+                self._waypoint_index = 1
+                self._gasoline_liters = self._gasoline_capacity
+                self._just_arrived = True
+            else:
+                self._waypoint_index += 1
             return True
+        # Update facing direction based on movement
+        if abs(dx) > abs(dy):
+            self._sprite_col = 3 if dx > 0 else 2  # right or left
+        else:
+            self._sprite_col = 0 if dy > 0 else 1  # down or up
+        slope_factor = self.get_slope_factor(target)
         length = max((dx**2 +dy**2)**0.5,1)
-        step_x = self._speed *game_speed * (dx / length)
-        step_y = self._speed*game_speed * (dy /length)
+        step_x = self._speed *game_speed * slope_factor * (dx / length)
+        step_y = self._speed*game_speed * slope_factor * (dy /length)
         new_x = current_x + step_x
         new_y = current_y + step_y
         distance = (step_x**2 + step_y**2) ** 0.5
@@ -62,6 +85,79 @@ class Vehicle():
         if self._cargo is not None:
             self._delivery_distance += distance
         return True
+
+    def _next_target(self) -> tuple[tuple[float, float] | None, bool]:
+        """Return (target_xy, is_final_waypoint).
+
+        When the route has a road path for this leg, step toward the next
+        road-tile waypoint instead of cutting straight to the stop. Falls
+        back to the next stop's position when no path is available.
+        """
+        route_index = getattr(
+            self, "_route_index", getattr(self._route, "current_index", 0)
+        )
+        segment = []
+        if hasattr(type(self._route), "get_current_segment"):
+            getter = self._route.get_current_segment
+            try:
+                result = getter(route_index)
+            except TypeError:
+                result = getter()
+            if isinstance(result, list):
+                segment = result
+
+        if len(segment) >= 2:
+            if self._waypoint_index >= len(segment):
+                self._waypoint_index = len(segment) - 1
+            if self._waypoint_index < 1:
+                self._waypoint_index = 1
+            wx, wy = segment[self._waypoint_index]
+            return (float(wx), float(wy)), self._waypoint_index == len(segment) - 1
+
+        if hasattr(type(self._route), "get_next_stop"):
+            try:
+                next_stop = self._route.get_next_stop(route_index)
+            except TypeError:
+                next_stop = self._route.get_next_stop()
+        else:
+            next_stop = self._route.get_next_stop()
+        if next_stop is None:
+            return None, False
+        return (float(next_stop.x), float(next_stop.y)), True
+
+    @classmethod
+    def slope_factor_for_step(
+        cls,
+        game_map,
+        current_position: tuple[float, float],
+        target_position: tuple[float, float] | None,
+    ) -> float:
+        """Return a speed multiplier (0..1] for uphill movement."""
+        if game_map is None or target_position is None:
+            return 1.0
+        current_tile = game_map.get_tile(int(current_position[0]), int(current_position[1]))
+        target_tile = game_map.get_tile(int(target_position[0]), int(target_position[1]))
+        if current_tile is None or target_tile is None:
+            return 1.0
+        current_height = getattr(current_tile, "height", None)
+        target_height = getattr(target_tile, "height", None)
+        if not isinstance(current_height, (int, float)):
+            return 1.0
+        if not isinstance(target_height, (int, float)):
+            return 1.0
+        height_diff = target_height - current_height
+        if height_diff <= 0:
+            return 1.0
+        return max(cls.MIN_UPHILL_SPEED_FACTOR, 1.0 - height_diff * cls.HILL_SLOWDOWN_FACTOR)
+
+    def get_slope_factor(self, target_position: tuple[float, float] | None = None) -> float:
+        route = getattr(self, "_route", None)
+        if route is None or not getattr(route, "stops", None):
+            return 1.0
+        route_map = getattr(route, "_game_map", None)
+        if target_position is None:
+            target_position, _ = self._next_target()
+        return self.slope_factor_for_step(route_map, self._current_position, target_position)
 
     def load(self, new_load) -> None:
         if self._cargo is not None:
@@ -83,4 +179,3 @@ class Vehicle():
 
     def _check_gasoline(self,needed) -> bool:
         return self._gasoline_liters>=needed
-

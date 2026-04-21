@@ -4,6 +4,8 @@ MapRenderer — draws the tile grid onto the Pygame surface.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pygame
 
 from src.core.map import Map
@@ -12,6 +14,9 @@ from src.core.tile import Tile
 from src.ui.camera import Camera
 from src.ui.game_mode import GameMode
 from src.ui.sprite_manager import SpriteManager
+
+if TYPE_CHECKING:
+    from src.core.game_state import GameState
 
 
 class MapRenderer:
@@ -62,6 +67,11 @@ class MapRenderer:
     CITY_LABEL_COLOR = (255, 255, 255)
     CITY_LABEL_BG = (40, 40, 60, 180)
     FACILITY_LABEL_COLOR = (255, 220, 150)
+    FACILITY_LABEL_COLORS: dict[str, tuple[int, int, int]] = {
+        "farm": (150, 230, 120),
+        "mine": (220, 180, 130),
+        "steel_mill": (200, 200, 220),
+    }
 
     # Fallback colors when sprites are missing
     CITY_COLOR = (180, 80, 80)        # reddish for cities
@@ -69,6 +79,34 @@ class MapRenderer:
         "farm": (200, 180, 50),       # yellow
         "mine": (140, 100, 70),       # brown
         "steel_mill": (100, 100, 120),  # steel gray
+    }
+    FACILITY_SPRITE_KEYS: dict[str, str] = {
+        "farm": "farm",
+        "mine": "mine",
+        "steel_mill": "factory",
+    }
+    FACILITY_PROGRESS_BG = (22, 24, 28)
+    FACILITY_PROGRESS_IDLE = (88, 92, 102)
+    FACILITY_PROGRESS_BORDER = (220, 220, 228)
+    FACILITY_STRIP_OUTPUT_BG = (30, 58, 36, 210)
+    FACILITY_STRIP_OUTPUT_BORDER = (100, 208, 124)
+    FACILITY_STRIP_INPUT_BG = (78, 56, 28, 210)
+    FACILITY_STRIP_INPUT_BORDER = (236, 188, 106)
+    FACILITY_BADGE_BG = (20, 22, 26, 220)
+    FACILITY_BADGE_TEXT = (255, 255, 255)
+    FACILITY_ICON_SIZE = 12
+    FACILITY_GLOW_ALPHA = 144
+    CARGO_KEY_COLORS: dict[str, tuple[int, int, int]] = {
+        "passenger": (80, 180, 255),
+        "rice": (200, 220, 100),
+        "iron_ore": (180, 130, 90),
+        "steel": (180, 180, 200),
+    }
+    CARGO_ICON_SPRITE_KEYS: dict[str, str] = {
+        "passenger": "bus_small",
+        "rice": "rice_small",
+        "iron_ore": "iron_small",
+        "steel": "steel_small",
     }
 
     ROAD_UP = 1
@@ -102,14 +140,19 @@ class MapRenderer:
         game_map: Map,
         sprite_manager: SpriteManager,
         terrain: Terrain | None = None,
+        game_state: GameState | None = None,
     ) -> None:
         self._map = game_map
         self._sprite_manager = sprite_manager
         self._terrain = terrain if terrain is not None else Terrain(game_map)
+        self._game_state = game_state
         self._label_font: pygame.font.Font | None = None
+        self._small_font: pygame.font.Font | None = None
         self._road_sprite_cache: dict[int, pygame.Surface | None] = {}
         self._last_road_mask: dict[tuple[int, int], int] = {}
         self._overlay_cache: dict[str, pygame.Surface] = {}
+        self._vehicle_sprite_cache: dict[tuple, pygame.Surface] = {}
+        self._cargo_icon_cache: dict[tuple[str, int], pygame.Surface | None] = {}
 
     # ── Public ──────────────────────────────────────────────────
 
@@ -160,7 +203,6 @@ class MapRenderer:
                 # Draw occupant if present
                 occ = tile.occupant
                 if occ and occ.name not in ("", "plain"):
-                    # Entities like 'Stop' or 'MultiTile' might have sprites
                     sprite_x = getattr(occ, "sprite_x", 0)
                     sprite_y = getattr(occ, "sprite_y", 0)
                     occ_sprite = self._sprite_manager.get_sprite(occ.name, sprite_y, sprite_x)
@@ -190,6 +232,47 @@ class MapRenderer:
         self._render_cities(surface, camera)
         self._render_facilities(surface, camera)
 
+    CARGO_DEFAULT_COLOR = (200, 200, 200)
+    _CARGO_CLASS_KEY: dict[str, str] = {
+        "Passenger": "passenger",
+        "Rice": "rice",
+        "IronOre": "iron_ore",
+        "Steel": "steel",
+    }
+
+    def render_stop_cargo(
+        self,
+        surface: pygame.Surface,
+        camera: Camera,
+        stops,
+    ) -> None:
+        """Draw a small badge on stops that have cargo or passengers waiting."""
+        ts = self.TILE_SIZE
+        cam_x, cam_y = camera.get_offset()
+        sw, sh = surface.get_size()
+        font = self._get_label_font()
+
+        for stop in stops:
+            total = sum(v for v in stop.inventory.values() if v > 0)
+            if total < 1:
+                continue
+
+            sx = int(stop.x * ts - cam_x)
+            sy = int(stop.y * ts - cam_y)
+
+            if sx + ts < 0 or sy + ts < 0 or sx > sw or sy > sh:
+                continue
+
+            badge_w = 18
+            badge_h = 14
+            bx = sx + ts - badge_w - 2
+            by = sy + 2
+            pygame.draw.rect(surface, (30, 30, 40), (bx, by, badge_w, badge_h))
+            pygame.draw.rect(surface, (255, 220, 80), (bx, by, badge_w, badge_h), 1)
+
+            text = font.render(str(int(total)), True, (255, 220, 80))
+            surface.blit(text, (bx + (badge_w - text.get_width()) // 2, by))
+
     def render_vehicles(
         self,
         surface: pygame.Surface,
@@ -215,10 +298,27 @@ class MapRenderer:
             if sx + ts < 0 or sy + ts < 0 or sx > sw or sy > sh:
                 continue
 
-            sprite_surface = vehicle._sprite.get(0, 0)
-            if sprite_surface.get_width() != ts or sprite_surface.get_height() != ts:
-                sprite_surface = pygame.transform.scale(sprite_surface, (ts, ts))
-            surface.blit(sprite_surface, (sx, sy))
+            sprite_col = getattr(vehicle, '_sprite_col', 0)
+            cache_key = (id(vehicle._sprite), sprite_col)
+            if cache_key not in self._vehicle_sprite_cache:
+                frame = vehicle._sprite.get(0, sprite_col)
+                if isinstance(frame, pygame.Surface):
+                    frame = pygame.transform.scale(frame, (ts, ts))
+                self._vehicle_sprite_cache[cache_key] = frame
+            surface.blit(self._vehicle_sprite_cache[cache_key], (sx, sy))
+
+            # Cargo indicator bar above vehicle
+            cargo = getattr(vehicle, '_cargo', None)
+            if cargo is not None:
+                cargo_key = self._CARGO_CLASS_KEY.get(type(cargo).__name__, "")
+                bar_color = self.CARGO_KEY_COLORS.get(cargo_key, self.CARGO_DEFAULT_COLOR)
+                bar_w = ts - 4
+                bar_h = 4
+                bar_x = sx + 2
+                bar_y = sy - 6
+                pygame.draw.rect(surface, (30, 30, 40), (bar_x - 1, bar_y - 1, bar_w + 2, bar_h + 2))
+                fill_ratio = min(1.0, cargo.amount / max(vehicle._capacity, 1))
+                pygame.draw.rect(surface, bar_color, (bar_x, bar_y, int(bar_w * fill_ratio), bar_h))
 
     def screen_to_tile(self, screen_x: int, screen_y: int, camera: Camera) -> tuple[int, int]:
         """Convert screen pixel coordinates to tile grid coordinates."""
@@ -243,9 +343,6 @@ class MapRenderer:
     def _has_road(self, x: int, y: int) -> bool:
         tile = self._map.get_tile(x, y)
         return tile is not None and tile.has_road
-
-    def _iter_location_tiles(self, location) -> list[tuple[int, int]]:
-        return list(location.get_tiles())
 
     def _city_has_road(self, city, x: int, y: int) -> bool:
         return city.is_road(x, y)
@@ -302,6 +399,22 @@ class MapRenderer:
                 return self.TERRAFORM_LOWER_OVERLAY
             return self.TERRAFORM_BLOCKED_OVERLAY
 
+        if mode == GameMode.STOP_PLACE:
+            if tile.has_road and (tile.occupant is None or getattr(tile.occupant, 'name', '') == 'plain'):
+                return "stop_valid"
+            if tile.has_road:
+                return "stop_invalid"
+
+        if mode == GameMode.DEMOLISH:
+            from src.core.stop import Stop
+            if isinstance(tile.occupant, Stop) or tile.has_road:
+                return "demolish_target"
+
+        if mode == GameMode.SELECT:
+            occ = tile.occupant
+            if occ and occ.name not in ("", "plain"):
+                return "select_entity"
+
         return None
 
     def _get_overlay_surface(self, overlay_key: str) -> pygame.Surface:
@@ -335,6 +448,18 @@ class MapRenderer:
             )
             pygame.draw.line(overlay, (214, 224, 236, 120), (0, half), (ts, half), 1)
             pygame.draw.rect(overlay, (214, 224, 236, 132), rect, 1)
+        elif overlay_key == "stop_valid":
+            overlay.fill((50, 180, 255, 40))
+            pygame.draw.rect(overlay, (80, 200, 255, 160), rect, 2)
+        elif overlay_key == "stop_invalid":
+            overlay.fill((160, 60, 60, 30))
+            pygame.draw.rect(overlay, (200, 90, 90, 100), rect, 1)
+        elif overlay_key == "demolish_target":
+            overlay.fill((255, 50, 50, 35))
+            pygame.draw.rect(overlay, (255, 80, 80, 120), rect, 1)
+        elif overlay_key == "select_entity":
+            overlay.fill((255, 255, 100, 25))
+            pygame.draw.rect(overlay, (255, 255, 150, 100), rect, 1)
         else:
             overlay.fill(self.TERRAFORM_BLOCKED_COLOR)
             pygame.draw.line(overlay, (190, 94, 94, 132), (5, 5), (ts - 6, ts - 6), 2)
@@ -430,12 +555,17 @@ class MapRenderer:
             self._label_font = pygame.font.SysFont("consolas", 12)
         return self._label_font
 
+    def _get_small_font(self) -> pygame.font.Font:
+        if self._small_font is None:
+            self._small_font = pygame.font.SysFont("consolas", 11, bold=True)
+        return self._small_font
+
     def _render_cities(self, surface: pygame.Surface, camera: Camera) -> None:
         ts = self.TILE_SIZE
         cam_x, cam_y = camera.get_offset()
 
         for city in self._map.cities:
-            city_tiles = self._iter_location_tiles(city)
+            city_tiles = list(city.get_tiles())
             if not city_tiles:
                 continue
 
@@ -508,8 +638,11 @@ class MapRenderer:
             if sx > sw or sy > sh:
                 continue
 
-            # Try sprite (all facility types use factory sprite for now)
-            sprite = self._sprite_manager.get_sprite("factory", 0, 0)
+            # Pick sprite by facility type, fall back to factory
+            sprite_key = self.FACILITY_SPRITE_KEYS.get(fac.facility_type, "factory")
+            sprite = self._sprite_manager.get_sprite(sprite_key, 0, 0)
+            if sprite is None:
+                sprite = self._sprite_manager.get_sprite("factory", 0, 0)
             if sprite:
                 scaled = pygame.transform.scale(sprite, (w, h))
                 surface.blit(scaled, (sx, sy))
@@ -517,13 +650,38 @@ class MapRenderer:
                 color = self.FACILITY_COLORS.get(fac.facility_type, (150, 150, 150))
                 pygame.draw.rect(surface, color, (sx, sy, w, h))
 
+            self._render_facility_completion_glow(surface, fac, sx, sy, w, h)
+
             # Border
             pygame.draw.rect(surface, (200, 200, 150), (sx, sy, w, h), 1)
+            self._render_facility_goods_strip(
+                surface,
+                sx + 4,
+                sy + 4,
+                list(fac.produces().items()),
+                sign="+",
+                bg_color=self.FACILITY_STRIP_OUTPUT_BG,
+                border_color=self.FACILITY_STRIP_OUTPUT_BORDER,
+            )
+            self._render_facility_goods_strip(
+                surface,
+                sx + 4,
+                sy + 20,
+                list(fac.consumes().items()),
+                sign="-",
+                bg_color=self.FACILITY_STRIP_INPUT_BG,
+                border_color=self.FACILITY_STRIP_INPUT_BORDER,
+            )
+            self._render_facility_stockpile_badge(surface, fac, sx, sy, w)
+            self._render_facility_progress_bar(surface, fac, sx, sy, w, h)
 
             # Label above
             font = self._get_label_font()
             display_name = fac.facility_type.replace("_", " ").title()
-            label = font.render(display_name, True, self.FACILITY_LABEL_COLOR)
+            label_color = self.FACILITY_LABEL_COLORS.get(
+                fac.facility_type, self.FACILITY_LABEL_COLOR
+            )
+            label = font.render(display_name, True, label_color)
             lx = sx + (w - label.get_width()) // 2
             ly = sy - label.get_height() - 2
             bg = pygame.Surface(
@@ -532,3 +690,202 @@ class MapRenderer:
             bg.fill(self.CITY_LABEL_BG)
             surface.blit(bg, (lx - 2, ly))
             surface.blit(label, (lx, ly))
+
+    def _render_facility_completion_glow(
+        self,
+        surface: pygame.Surface,
+        facility,
+        sx: int,
+        sy: int,
+        width: int,
+        height: int,
+    ) -> None:
+        pulse_timer = getattr(facility, "pulse_timer", 0.0)
+        if pulse_timer <= 0:
+            return
+
+        pulse_ratio = min(1.0, pulse_timer / max(getattr(facility, "PULSE_DURATION", 1.0), 0.001))
+        glow_color = self._facility_output_color(facility)
+        padding = 6
+        glow = pygame.Surface((width + padding * 2, height + padding * 2), pygame.SRCALPHA)
+        inner_alpha = max(18, int(56 * pulse_ratio))
+        outline_alpha = max(24, int(self.FACILITY_GLOW_ALPHA * pulse_ratio))
+        pygame.draw.rect(
+            glow,
+            (*glow_color, inner_alpha),
+            (padding, padding, width, height),
+        )
+        pygame.draw.rect(
+            glow,
+            (*glow_color, outline_alpha),
+            glow.get_rect().inflate(-4, -4),
+            3,
+        )
+        surface.blit(glow, (sx - padding, sy - padding))
+
+    def _render_facility_progress_bar(
+        self,
+        surface: pygame.Surface,
+        facility,
+        sx: int,
+        sy: int,
+        width: int,
+        height: int,
+    ) -> None:
+        bar_w = max(20, width - 8)
+        bar_h = 6
+        bar_x = sx + 4
+        bar_y = sy + height - bar_h - 4
+        active = self._game_state is not None and facility.can_produce()
+        progress = self._game_state.production_cycle_progress if active else 0.0
+        fill_color = self._facility_output_color(facility) if active else self.FACILITY_PROGRESS_IDLE
+
+        pygame.draw.rect(surface, self.FACILITY_PROGRESS_BG, (bar_x, bar_y, bar_w, bar_h))
+        if progress > 0:
+            fill_w = max(1, int(bar_w * progress))
+            pygame.draw.rect(surface, fill_color, (bar_x, bar_y, fill_w, bar_h))
+            if fill_w > 2:
+                pygame.draw.line(
+                    surface,
+                    (255, 255, 255),
+                    (bar_x + fill_w - 1, bar_y),
+                    (bar_x + fill_w - 1, bar_y + bar_h - 1),
+                )
+        pygame.draw.rect(surface, self.FACILITY_PROGRESS_BORDER, (bar_x, bar_y, bar_w, bar_h), 1)
+
+    def _render_facility_stockpile_badge(
+        self,
+        surface: pygame.Surface,
+        facility,
+        sx: int,
+        sy: int,
+        width: int,
+    ) -> None:
+        font = self._get_small_font()
+        text_value = self._format_amount_label(
+            self._facility_output_waiting(facility)
+        )
+        text_color = self._facility_output_color(facility)
+        label = font.render(text_value, True, text_color)
+        badge_w = max(18, label.get_width() + 8)
+        badge_h = label.get_height() + 4
+        badge_x = sx + width - badge_w - 4
+        badge_y = sy + 4
+
+        badge = pygame.Surface((badge_w, badge_h), pygame.SRCALPHA)
+        badge.fill(self.FACILITY_BADGE_BG)
+        pygame.draw.rect(badge, (*text_color, 255), badge.get_rect(), 1)
+        badge.blit(
+            label,
+            ((badge_w - label.get_width()) // 2, (badge_h - label.get_height()) // 2),
+        )
+        surface.blit(badge, (badge_x, badge_y))
+
+    def _render_facility_goods_strip(
+        self,
+        surface: pygame.Surface,
+        x: int,
+        y: int,
+        goods: list[tuple[str, float]],
+        *,
+        sign: str,
+        bg_color: tuple[int, int, int, int],
+        border_color: tuple[int, int, int],
+    ) -> None:
+        if not goods:
+            return
+
+        font = self._get_small_font()
+        sign_label = font.render(sign, True, border_color)
+        strip_h = self.FACILITY_ICON_SIZE + 4
+        strip_w = 4 + sign_label.get_width() + 4
+        amount_labels: list[str] = []
+        for _, amount in goods:
+            amount_label = self._format_amount_label(amount, hide_one=True)
+            amount_labels.append(amount_label)
+            strip_w += self.FACILITY_ICON_SIZE + 3
+            if amount_label:
+                strip_w += font.size(amount_label)[0] + 2
+
+        strip = pygame.Surface((strip_w, strip_h), pygame.SRCALPHA)
+        strip.fill(bg_color)
+        pygame.draw.rect(strip, (*border_color, 255), strip.get_rect(), 1)
+        strip.blit(sign_label, (3, (strip_h - sign_label.get_height()) // 2))
+
+        cursor_x = 3 + sign_label.get_width() + 4
+        icon_y = (strip_h - self.FACILITY_ICON_SIZE) // 2
+        for (cargo_key, _), amount_label in zip(goods, amount_labels, strict=False):
+            self._blit_cargo_icon(strip, cargo_key, cursor_x, icon_y, self.FACILITY_ICON_SIZE)
+            cursor_x += self.FACILITY_ICON_SIZE + 2
+            if amount_label:
+                amount_surface = font.render(amount_label, True, (255, 255, 255))
+                strip.blit(amount_surface, (cursor_x, (strip_h - amount_surface.get_height()) // 2))
+                cursor_x += amount_surface.get_width() + 2
+            cursor_x += 1
+
+        surface.blit(strip, (x, y))
+
+    def _blit_cargo_icon(
+        self,
+        surface: pygame.Surface,
+        cargo_key: str,
+        x: int,
+        y: int,
+        size: int,
+    ) -> None:
+        icon = self._get_cargo_icon(cargo_key, size)
+        if icon is not None:
+            surface.blit(icon, (x, y))
+            return
+
+        fallback_rect = pygame.Rect(x, y, size, size)
+        pygame.draw.rect(surface, self._facility_output_color(cargo_key), fallback_rect)
+        pygame.draw.rect(surface, (20, 20, 20), fallback_rect, 1)
+        label = cargo_key[:1].upper()
+        font = self._get_small_font()
+        text = font.render(label, True, (20, 20, 20))
+        surface.blit(
+            text,
+            (
+                fallback_rect.x + (size - text.get_width()) // 2,
+                fallback_rect.y + (size - text.get_height()) // 2,
+            ),
+        )
+
+    def _get_cargo_icon(self, cargo_key: str, size: int) -> pygame.Surface | None:
+        sprite_key = self.CARGO_ICON_SPRITE_KEYS.get(cargo_key)
+        if sprite_key is None:
+            return None
+
+        cache_key = (sprite_key, size)
+        if cache_key not in self._cargo_icon_cache:
+            sprite = self._sprite_manager.get_sprite(sprite_key, 0, 0)
+            if sprite is None:
+                self._cargo_icon_cache[cache_key] = None
+            else:
+                self._cargo_icon_cache[cache_key] = pygame.transform.smoothscale(
+                    sprite,
+                    (size, size),
+                )
+        return self._cargo_icon_cache[cache_key]
+
+    def _facility_output_color(self, facility_or_cargo) -> tuple[int, int, int]:
+        if isinstance(facility_or_cargo, str):
+            cargo_key = facility_or_cargo
+        else:
+            outputs = tuple(facility_or_cargo.produces())
+            cargo_key = outputs[0] if outputs else ""
+        return self.CARGO_KEY_COLORS.get(cargo_key, self.FACILITY_BADGE_TEXT)
+
+    def _facility_output_waiting(self, facility) -> float:
+        if self._game_state is not None:
+            return self._game_state.get_facility_output_waiting(facility)
+        return facility.output_stockpile()
+
+    @staticmethod
+    def _format_amount_label(amount: float, *, hide_one: bool = False) -> str:
+        if hide_one and abs(amount - 1.0) < 0.05:
+            return ""
+        if abs(amount - round(amount)) < 0.05:
+            return str(int(round(amount)))
+        return f"{amount:.1f}"

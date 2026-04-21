@@ -2,7 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
-import pytest
+import pygame_gui
 
 from src.core.bus_type import BusType
 from src.core.heavy_goods_type import HeavyGoodsType
@@ -10,6 +10,7 @@ from src.core.vehicle_state import VehicleState
 from src.core.game_state import GameState
 from src.core.map import Map
 from src.core.tile import Tile
+from src.ui.vehicle_panel import FleetPanel
 from tests.helpers import make_mock_surface
 
 
@@ -34,6 +35,24 @@ def _make_truck(truck_type=HeavyGoodsType.RICE_SMALL):
     with patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface()):
         from src.core.heavy_goods import HeavyGoods
         return HeavyGoods(direction=0, current_position=(0, 0), vehicle_type=truck_type)
+
+
+@patch("src.ui.sprite.pygame.image.load", return_value=make_mock_surface())
+def _make_stop(x, y, _m=None):
+    from src.core.stop import Stop
+    return Stop(x, y, 32, 32)
+
+
+def _make_named_route(game_map: Map):
+    route_state = GameState(game_map=game_map)
+    stop_a = _make_stop(0, 0)
+    stop_b = _make_stop(5, 0)
+    stop_a.set_neighbour_object(type("Target", (), {"name": "Depot A"})())
+    stop_b.set_neighbour_object(type("Target", (), {"name": "Depot B"})())
+    game_map.get_tile(0, 0).set_content(stop_a)
+    game_map.get_tile(5, 0).set_content(stop_b)
+    route, _ = route_state.create_route([stop_a, stop_b])
+    return route
 
 
 # ── Purchase tests ───────────────────────────────────────────────────────────
@@ -151,3 +170,101 @@ class TestVehicleTypes:
         for ht in HeavyGoodsType:
             truck = _make_truck(ht)
             assert truck._name == ht.filename
+
+
+class TestFleetPanelRouteControls:
+    def test_idle_vehicle_row_shows_assign_button(self):
+        game_map = _make_flat_map()
+        route = _make_named_route(game_map)
+        bus = _make_bus()
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        row = panel._vehicle_rows[0]
+        assert "assign_btn" in row
+        assert panel.handle_button(row["assign_btn"]) == ("assign", bus)
+
+    def test_route_picker_lists_routes_and_handles_assign_unassign(self):
+        game_map = _make_flat_map()
+        route = _make_named_route(game_map)
+        bus = _make_bus()
+        bus._route = route
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        panel.open_route_picker(bus)
+        assert panel.route_picker_open
+        assert len(panel._picker_rows) == 1
+        assert panel._picker_rows[0]["route"] is route
+        assert panel._picker_unassign_btn is not None
+
+        assert panel.handle_picker_button(panel._picker_unassign_btn) == (
+            "unassign", bus, None,
+        )
+
+        panel.open_route_picker(bus)
+        route_btn = panel._picker_rows[0]["button"]
+        assert panel.handle_picker_button(route_btn) == ("assign", bus, route)
+
+    def test_route_picker_cancel_closes_without_action(self):
+        game_map = _make_flat_map()
+        route = _make_named_route(game_map)
+        bus = _make_bus()
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        panel.open_route_picker(bus)
+        assert panel.handle_picker_button(panel._picker_cancel_btn) == (
+            "cancel", bus, None,
+        )
+        assert not panel.route_picker_open
+
+    def test_route_picker_disables_incompatible_routes(self):
+        from src.core.map import FacilityData
+
+        game_map = _make_flat_map()
+        route_state = GameState(game_map=game_map)
+        stop_a = _make_stop(0, 0)
+        stop_b = _make_stop(5, 0)
+        farm = FacilityData(x=0, y=1, rows=1, cols=1, name="Farm", facility_type="farm")
+        stop_a.set_neighbour_object(farm)
+        stop_b.set_neighbour_object(farm)
+        game_map.get_tile(0, 0).set_content(stop_a)
+        game_map.get_tile(5, 0).set_content(stop_b)
+        route, _ = route_state.create_route([stop_a, stop_b])
+
+        bus = _make_bus()  # carries Passenger — no City on the route
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        panel.open_route_picker(bus)
+        route_btn = panel._picker_rows[0]["button"]
+        assert not route_btn.is_enabled
+        assert "no matching cargo" in route_btn.text
+
+    def test_traveling_vehicle_row_omits_assign_button(self):
+        game_map = _make_flat_map()
+        route = _make_named_route(game_map)
+        bus = _make_bus()
+        bus._state = VehicleState.NORMAL
+        bus._route = route
+
+        manager = pygame_gui.UIManager((1024, 768))
+        panel = FleetPanel(manager, (1024, 768))
+        panel.show()
+        panel.rebuild([bus], [route])
+
+        row = panel._vehicle_rows[0]
+        assert "assign_btn" not in row

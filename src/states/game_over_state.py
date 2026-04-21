@@ -47,4 +47,9 @@ class GameOverState(State):
 
     def _update_layout(self, screen) -> None:
         w, h = screen.get_size()
+
+        if (w, h) != self.screen_size:
+            self.manager.set_window_resolution((w, h))
+            self.screen_size = (w, h)
+
         self._btn_menu.set_relative_position((w // 2 - 100, h // 2 + 60))

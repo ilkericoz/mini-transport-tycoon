@@ -73,8 +73,8 @@ class TestHillSlowdown:
 
     def test_uphill_slows_vehicle(self):
         game_map = _make_flat_map(tile_height=1.0)
-        # Make destination tile higher
-        game_map.get_tile(5, 0)._height = 4.0
+        # Make the next waypoint tile higher
+        game_map.get_tile(1, 0)._height = 4.0
         state = GameState(game_map=game_map)
         route, _, _ = _make_route_with_stops(game_map)
         state._routes.append(route)
@@ -90,8 +90,8 @@ class TestHillSlowdown:
 
     def test_downhill_no_penalty(self):
         game_map = _make_flat_map(tile_height=3.0)
-        # Make destination tile lower
-        game_map.get_tile(5, 0)._height = 1.0
+        # Make the next waypoint tile lower
+        game_map.get_tile(1, 0)._height = 1.0
         state = GameState(game_map=game_map)
         route, _, _ = _make_route_with_stops(game_map)
         state._routes.append(route)
@@ -106,7 +106,7 @@ class TestHillSlowdown:
     def test_slope_factor_minimum_capped(self):
         game_map = _make_flat_map(tile_height=0.0)
         # Extreme uphill
-        game_map.get_tile(5, 0)._height = 10.0
+        game_map.get_tile(1, 0)._height = 10.0
         state = GameState(game_map=game_map)
         route, _, _ = _make_route_with_stops(game_map)
         state._routes.append(route)
@@ -130,7 +130,7 @@ class TestHillSlowdown:
 
         # Uphill map vehicle
         hill_map = _make_flat_map(tile_height=1.0)
-        hill_map.get_tile(5, 0)._height = 4.0
+        hill_map.get_tile(1, 0)._height = 4.0
         hill_state = GameState(game_map=hill_map)
         hill_route, _, _ = _make_route_with_stops(hill_map)
         hill_state._routes.append(hill_route)
@@ -211,3 +211,56 @@ class TestRenderVehicles:
 
         renderer.render_vehicles(surface, camera, [v])
         assert not surface.blit.called
+
+
+# ── Directional sprite tests ────────────────────────────────────────────────
+
+
+class TestVehicleDirection:
+    def test_initial_sprite_col_is_zero(self):
+        v = _make_vehicle()
+        assert v._sprite_col == 0
+
+    def test_moving_right_sets_col_3(self):
+        v = _make_vehicle(speed=0.1, gasoline_liters=500)
+        v._state = VehicleState.NORMAL
+        v._current_position = (0.0, 0.0)
+
+        game_map = _make_flat_map()
+        route, _, _ = _make_route_with_stops(game_map, (0, 0), (5, 0))
+        v._route = route
+        v.travel(game_speed=1)
+        assert v._sprite_col == 3  # right
+
+    def test_moving_left_sets_col_2(self):
+        v = _make_vehicle(speed=0.1, gasoline_liters=500)
+        v._state = VehicleState.NORMAL
+        v._current_position = (5.0, 0.0)
+
+        game_map = _make_flat_map()
+        route, _, _ = _make_route_with_stops(game_map, (5, 0), (0, 0))
+        v._route = route
+        v.travel(game_speed=1)
+        assert v._sprite_col == 2  # left
+
+    def test_moving_down_sets_col_0(self):
+        v = _make_vehicle(speed=0.1, gasoline_liters=500)
+        v._state = VehicleState.NORMAL
+        v._current_position = (0.0, 0.0)
+
+        game_map = _make_flat_map()
+        route, _, _ = _make_route_with_stops(game_map, (0, 0), (0, 5))
+        v._route = route
+        v.travel(game_speed=1)
+        assert v._sprite_col == 0  # down
+
+    def test_moving_up_sets_col_1(self):
+        v = _make_vehicle(speed=0.1, gasoline_liters=500)
+        v._state = VehicleState.NORMAL
+        v._current_position = (0.0, 5.0)
+
+        game_map = _make_flat_map()
+        route, _, _ = _make_route_with_stops(game_map, (0, 5), (0, 0))
+        v._route = route
+        v.travel(game_speed=1)
+        assert v._sprite_col == 1  # up

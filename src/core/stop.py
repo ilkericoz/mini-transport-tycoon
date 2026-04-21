@@ -1,7 +1,25 @@
 from src.core.tile_content import TileContent
+from src.core.entities import IronOre, Passenger, Rice, Steel
+
+CARGO_CLASS_TO_KEY: dict[type, str] = {
+    Rice: "rice",
+    IronOre: "iron_ore",
+    Steel: "steel",
+    Passenger: "passenger",
+}
+
 
 class Stop(TileContent):
-    def __init__(self,x,y,frame_height,frame_width):
+    DEFAULT_FRAME_HEIGHT = 46
+    DEFAULT_FRAME_WIDTH = 48
+
+    def __init__(
+        self,
+        x: int,
+        y: int,
+        frame_height: int = DEFAULT_FRAME_HEIGHT,
+        frame_width: int = DEFAULT_FRAME_WIDTH,
+    ):
         super().__init__(x,y,frame_height,frame_width,'stop')
         self._neighbour_object = None
         self._routes = set()
@@ -14,6 +32,12 @@ class Stop(TileContent):
     @property
     def inventory(self) -> dict[str, float]:
         return self._inventory
+
+    def restore_inventory(self, inventory: dict[str, float]) -> None:
+        self._inventory = {
+            str(cargo_type): float(amount)
+            for cargo_type, amount in inventory.items()
+        }
 
     def add_cargo(self, cargo_type: str, amount: float) -> None:
         """Add goods or passengers to the stop's waiting inventory."""
@@ -43,44 +67,49 @@ class Stop(TileContent):
         return len(self._routes)>0
 
     def load_vehicle(self, vehicle):
-        if self._neighbour_object is None or getattr(vehicle, "_cargo", None) is not None:
+        if getattr(vehicle, "_cargo", None) is not None:
             return None
 
         cargo_type = getattr(vehicle, "_cargo_type", None)
         capacity = getattr(vehicle, "_capacity", 0)
         if cargo_type is None or capacity <= 0:
             return None
-
-        if hasattr(self._neighbour_object, "take"):
-            amount = self._neighbour_object.take(cargo_type, capacity)
+        if cargo_type is Passenger:
+            amount = self.take_cargo("passenger", capacity)
             if amount <= 0:
                 return None
-            cargo = cargo_type(amount)
+            cargo = Passenger(amount)
             vehicle.load(cargo)
             return cargo
+        key = CARGO_CLASS_TO_KEY.get(cargo_type)
+        if key is None:
+            return None
 
-        from src.core.entities import Passenger
+        amount = self.take_cargo(key, capacity)
+        remaining_capacity = max(0.0, capacity - amount)
+        if remaining_capacity > 0:
+            take_output_cargo = getattr(self._neighbour_object, "take_output_cargo", None)
+            if callable(take_output_cargo):
+                amount += take_output_cargo(key, remaining_capacity)
+        if amount <= 0:
+            return None
 
-        if (
-            isinstance(cargo_type, type)
-            and issubclass(cargo_type, Passenger)
-            and hasattr(self._neighbour_object, "take_waiting_passengers")
-        ):
-            cargo = self._neighbour_object.take_waiting_passengers(capacity)
-            if cargo is None:
-                return None
-            vehicle.load(cargo)
-            return cargo
-
-        return None
+        cargo = cargo_type(amount)
+        vehicle.load(cargo)
+        return cargo
 
     def unload_vehicle(self, vehicle):
         if self._neighbour_object is None or getattr(vehicle, "_cargo", None) is None:
             return None
 
         cargo = vehicle.unload()
-        if hasattr(self._neighbour_object, "receive_cargo"):
-            self._neighbour_object.receive_cargo(cargo)
-        elif hasattr(self._neighbour_object, "add"):
-            self._neighbour_object.add(cargo)
+        neighbour = self._neighbour_object
+
+        # if hasattr(neighbour, "receive_cargo"):
+        #     neighbour.receive_cargo(cargo)
+        # elif hasattr(neighbour, "storage"):
+        if hasattr(neighbour, "storage"):
+            key = CARGO_CLASS_TO_KEY.get(type(cargo))
+            if key is not None:
+                neighbour.storage[key] = neighbour.storage.get(key, 0.0) + cargo.amount
         return cargo

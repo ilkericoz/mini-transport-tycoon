@@ -22,12 +22,17 @@ class CityData:
     _road_positions: set[tuple[int, int]] = field(default_factory=set, init=False, repr=False)
     _recent_traffic: float = field(default=0.0, init=False, repr=False)
     _expansion_progress: float = field(default=0.0, init=False, repr=False)
+    _demand_regen_accumulator: float = field(default=0.0, init=False, repr=False)
+    _last_new_road: tuple[int, int] | None = None
 
     PASSENGER_RATE: ClassVar[float] = 0.5   # passengers generated per production tick per 100 pop
     MAX_PASSENGERS: ClassVar[float] = 20.0  # cap per tick
     GROWTH_RATE: ClassVar[float] = 0.01
     TRAFFIC_NORMALIZATION: ClassVar[float] = 10.0
     EXPANSION_THRESHOLD: ClassVar[float] = 1.0
+    MAX_POPULATION: ClassVar[float] = 1000.0
+    DEMAND_REGEN_RATE: ClassVar[float] = 0.5   # units regenerated per growth cycle
+    DEMAND_CAP: ClassVar[int] = 100
 
     def __post_init__(self) -> None:
         self._road_positions = self._generate_cross_roads()
@@ -89,7 +94,13 @@ class CityData:
 
     def update(self, supply_factor: float = 1.0) -> None:
         growth = self.population * self.GROWTH_RATE * max(supply_factor, 0.0)
-        self.population = min(self.population + growth, self.demand)
+        self.population = min(self.population + growth, self.MAX_POPULATION)
+
+        self._demand_regen_accumulator += self.DEMAND_REGEN_RATE
+        whole = int(self._demand_regen_accumulator)
+        if whole > 0:
+            self.demand = min(self.DEMAND_CAP, self.demand + whole)
+            self._demand_regen_accumulator -= whole
 
     def record_delivery(self, amount: float) -> None:
         if amount > 0:
@@ -137,6 +148,42 @@ class CityData:
         return False
 
     def expand(self, game_map: Map) -> bool:
+        if self._last_new_road is not None:
+            import random
+
+            rx, ry = self._last_new_road
+
+            directions = [(-1,0),(1,0),(0,-1),(0,1)]
+            random.shuffle(directions)
+
+            built_count = 0
+            max_builds = 2
+
+            for dx, dy in directions:
+                if built_count >= max_builds:
+                    break
+
+                bx, by = rx + dx, ry + dy
+
+                if not game_map.in_bounds(bx, by):
+                    continue
+
+                if self._is_blocked_by_other_location(game_map, bx, by):
+                    continue
+
+                tile = game_map.get_tile(bx, by)
+                if tile is None or tile.has_road:
+                    continue
+
+                if tile.occupant is not None and not isinstance(tile.occupant, Plain):
+                    continue
+
+                self._expanded_tiles.add((bx, by))
+                built_count += 1
+
+            self._last_new_road = None
+            return built_count > 0
+        
         occupied_tiles = set(self.get_tiles())
         candidates = set()
         for x, y in occupied_tiles:
@@ -173,6 +220,7 @@ class CityData:
                 for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]
             ):
                 self._road_positions.add((x, y))
+                self._last_new_road = (x, y)
             return True
 
         return False
@@ -181,6 +229,8 @@ class CityData:
         from src.core.entities import Passenger, Rice
 
         amount = getattr(entity, "amount", 0.0)
+        if amount > 0:
+            self.demand = max(0, self.demand - int(amount))
         self.record_delivery(amount)
 
         if isinstance(entity, Rice):
@@ -199,9 +249,11 @@ class FacilityData:
     name: str
     facility_type: str  # e.g. "farm", "mine", "steel_mill"
     demand: int = 50
-    storage: dict = field(default_factory=dict)  # cargo_type (str) -> float
+    storage: dict[str, float] = field(default_factory=dict)  # cargo_type (str) -> float
+    pulse_timer: float = field(default=0.0, init=False, repr=False)
 
     MAX_STORAGE: ClassVar[int] = 20
+    PULSE_DURATION: ClassVar[float] = 0.6
     _PRODUCTION: ClassVar[dict] = {
         "farm": {"rice": 1.0},
         "mine": {"iron_ore": 1.0},
@@ -221,17 +273,70 @@ class FacilityData:
     def contains_tile(self, x: int, y: int) -> bool:
         return self.x <= x < self.x + self.cols and self.y <= y < self.y + self.rows
 
-    def produce(self) -> None:
-        """Run one production tick: consume inputs (if any) and output goods."""
-        ft = self.facility_type
-        for mat, amt in self._CONSUMES.get(ft, {}).items():
-            if self.storage.get(mat, 0) < amt:
-                return  # not enough input material
-        for mat, amt in self._CONSUMES.get(ft, {}).items():
-            self.storage[mat] = self.storage.get(mat, 0) - amt
-        for mat, amt in self._PRODUCTION.get(ft, {}).items():
-            current = self.storage.get(mat, 0)
-            self.storage[mat] = min(current + amt, self.MAX_STORAGE)
+    def produces(self) -> dict[str, float]:
+        return dict(self._PRODUCTION.get(self.facility_type, {}))
+
+    def consumes(self) -> dict[str, float]:
+        return dict(self._CONSUMES.get(self.facility_type, {}))
+
+    def can_produce(self) -> bool:
+        outputs = self.produces()
+        if not outputs:
+            return False
+
+        for mat, amt in self.consumes().items():
+            if self.storage.get(mat, 0.0) < amt:
+                return False
+
+        for mat, amt in outputs.items():
+            if self.storage.get(mat, 0.0) + amt > self.MAX_STORAGE:
+                return False
+
+        return True
+
+    def produce(self) -> bool:
+        """Run one production tick when inputs and output capacity allow it."""
+        if not self.can_produce():
+            return False
+
+        for mat, amt in self.consumes().items():
+            self.storage[mat] = self.storage.get(mat, 0.0) - amt
+        for mat, amt in self.produces().items():
+            self.storage[mat] = self.storage.get(mat, 0.0) + amt
+
+        return True
+
+    def output_stockpile(self) -> float:
+        return sum(self.storage.get(cargo_type, 0.0) for cargo_type in self.produces())
+
+    def take_output_cargo(self, cargo_type: str, amount: float) -> float:
+        if cargo_type not in self.produces() or amount <= 0:
+            return 0.0
+
+        available = self.storage.get(cargo_type, 0.0)
+        taken = min(amount, available)
+        self.storage[cargo_type] = available - taken
+        return taken
+
+    def receive_cargo(self, entity) -> None:
+        from src.core.stop import CARGO_CLASS_TO_KEY
+
+        cargo_type = CARGO_CLASS_TO_KEY.get(type(entity))
+        if cargo_type is None or cargo_type not in self.consumes():
+            return
+        amount = getattr(entity, "amount", 0.0)
+        if amount <= 0:
+            return
+        current = self.storage.get(cargo_type, 0.0)
+        self.storage[cargo_type] = min(self.MAX_STORAGE, current + amount)
+
+    def trigger_completion_pulse(self) -> None:
+        self.pulse_timer = self.PULSE_DURATION
+
+    def tick_visual_feedback(self, delta_time: float) -> None:
+        if delta_time <= 0 or self.pulse_timer <= 0:
+            return
+        self.pulse_timer = max(0.0, self.pulse_timer - delta_time)
 
 
 class Map:

@@ -126,13 +126,17 @@ class PauseState(State):
         overlay.fill((0, 0, 0, 150))
         screen.blit(overlay, (0, 0))
 
-        current_size = screen.get_size()
-        font = pygame.font.Font(None, 64)
-        title = font.render("PAUSED", True, (255, 255, 255))
-        screen.blit(
-            title,
-            title.get_rect(center=(current_size[0] // 2, current_size[1] // 2 - 100)),
-        )
+        # Only show the "PAUSED" banner on the root pause view — when the
+        # save sub-view is active it replaces the pause menu rather than
+        # stacking on top of it.
+        if not self._save_menu_active:
+            current_size = screen.get_size()
+            font = pygame.font.Font(None, 64)
+            title = font.render("PAUSED", True, (255, 255, 255))
+            screen.blit(
+                title,
+                title.get_rect(center=(current_size[0] // 2, current_size[1] // 2 - 100)),
+            )
 
         self._update_layout(screen)
         if self._save_menu_active:
@@ -152,6 +156,11 @@ class PauseState(State):
 
     def _update_layout(self, screen) -> None:
         w, h = screen.get_size()
+
+        if (w, h) != self.screen_size:
+            self.manager.set_window_resolution((w, h))
+            self.screen_size = (w, h)
+
         cx = w // 2
         cy = h // 2
         btn_w, btn_h = 200, 50
@@ -198,6 +207,9 @@ class PauseState(State):
             return
 
         self._save_menu_active = True
+        for btn in (self._btn_resume, self._btn_save, self._btn_quit, self._btn_exit):
+            if btn is not None:
+                btn.hide()
         self._save_slot_list = pygame_gui.elements.UISelectionList(
             relative_rect=pygame.Rect(0, 0, 460, 150),
             item_list=[NO_SAVES_MESSAGE],
@@ -260,6 +272,10 @@ class PauseState(State):
         self._btn_save_back = None
         self._save_slots_by_label = {}
         self._selected_save_label = None
+
+        for btn in (self._btn_resume, self._btn_save, self._btn_quit, self._btn_exit):
+            if btn is not None:
+                btn.show()
 
     def _handle_save_menu_button(self, ui_element) -> None:
         if ui_element == self._btn_create_save:
