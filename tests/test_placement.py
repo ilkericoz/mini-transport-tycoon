@@ -18,6 +18,12 @@ class TestCityPlacement:
             assert city.rows >= 3
             assert city.cols >= 3
 
+    def test_cities_seeded_with_nonzero_population(self):
+        m = Map(width=64, height=64)
+        m.generate(seed=42)
+        for city in m.cities:
+            assert 20 <= city.population <= 50
+
     def test_cities_not_on_edge(self):
         m = Map(width=64, height=64)
         m.generate(seed=42)
