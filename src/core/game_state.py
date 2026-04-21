@@ -902,6 +902,7 @@ class GameState:
             "is_over": self._is_over,
             "elapsed_game_time": self._elapsed_game_time,
             "tick_count": self._tick_count,
+            "routes": [self._serialize_route(route) for route in self._routes],
             "map": self._serialize_map(self._map),
         }
 
@@ -921,6 +922,7 @@ class GameState:
             tick_count=int(payload.get("tick_count", 0)),
         )
         state._restore_loaded_stops()
+        state._restore_loaded_routes(payload.get("routes", []))
         return state
 
     def _restore_loaded_stops(self) -> None:
@@ -931,6 +933,44 @@ class GameState:
                 continue
             self.add_stop(stop)
             self._ensure_stop_target(stop)
+
+    def _restore_loaded_routes(
+        self, route_payloads: list[dict[str, Any]]
+    ) -> dict[int, Route]:
+        self._routes = []
+        stop_lookup = {(stop.x, stop.y): stop for stop in self._stops}
+        route_lookup: dict[int, Route] = {}
+        max_route_id = 0
+
+        for payload in route_payloads:
+            stop_positions = payload.get("stops", [])
+            stops = [
+                stop_lookup[(int(pos[0]), int(pos[1]))]
+                for pos in stop_positions
+                if (int(pos[0]), int(pos[1])) in stop_lookup
+            ]
+            if len(stops) != len(stop_positions):
+                continue
+
+            route = Route(
+                stops,
+                game_map=self._map,
+                loop=bool(payload.get("loop", True)),
+            )
+            route.id = int(payload.get("id", route.id))
+            route.current_index = min(
+                max(0, int(payload.get("current_index", 0))),
+                max(0, len(route.stops) - 1),
+            )
+            self._routes.append(route)
+            route_lookup[route.id] = route
+            max_route_id = max(max_route_id, route.id)
+
+            for stop in route.stops:
+                stop.add_route(route)
+
+        Route._next_id = max(Route._next_id, max_route_id + 1)
+        return route_lookup
 
     @property
     def is_low_funds(self) -> bool:
@@ -1030,6 +1070,15 @@ class GameState:
         raise TypeError(
             f"Unsupported value in GameState serialization: {type(value).__name__}"
         )
+
+    @classmethod
+    def _serialize_route(cls, route: Route) -> dict[str, Any]:
+        return {
+            "id": route.id,
+            "loop": route.loop,
+            "current_index": route.current_index,
+            "stops": [[stop.x, stop.y] for stop in route.stops],
+        }
 
     @staticmethod
     def _serialize_map(game_map: Map) -> dict[str, Any]:
