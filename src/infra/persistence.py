@@ -45,6 +45,11 @@ class Persistence:
                     is_over,
                     elapsed_game_time,
                     tick_count,
+                    routes_json,
+                    income_log_json,
+                    expense_log_json,
+                    total_income,
+                    total_expenses,
                     map_width,
                     map_height,
                     cities_json,
@@ -75,6 +80,11 @@ class Persistence:
             "is_over": bool(state_row["is_over"]),
             "elapsed_game_time": float(state_row["elapsed_game_time"]),
             "tick_count": int(state_row["tick_count"]),
+            "routes": json.loads(state_row["routes_json"] or "[]"),
+            "income_log": json.loads(state_row["income_log_json"] or "{}"),
+            "expense_log": json.loads(state_row["expense_log_json"] or "{}"),
+            "total_income": float(state_row["total_income"] or 0.0),
+            "total_expenses": float(state_row["total_expenses"] or 0.0),
             "map": {
                 "width": int(state_row["map_width"]),
                 "height": int(state_row["map_height"]),
@@ -103,6 +113,26 @@ class Persistence:
             connection.execute(
                 "ALTER TABLE game_state ADD COLUMN facilities_json TEXT NOT NULL DEFAULT '[]'"
             )
+        if "routes_json" not in existing:
+            connection.execute(
+                "ALTER TABLE game_state ADD COLUMN routes_json TEXT NOT NULL DEFAULT '[]'"
+            )
+        if "income_log_json" not in existing:
+            connection.execute(
+                "ALTER TABLE game_state ADD COLUMN income_log_json TEXT NOT NULL DEFAULT '{}'"
+            )
+        if "expense_log_json" not in existing:
+            connection.execute(
+                "ALTER TABLE game_state ADD COLUMN expense_log_json TEXT NOT NULL DEFAULT '{}'"
+            )
+        if "total_income" not in existing:
+            connection.execute(
+                "ALTER TABLE game_state ADD COLUMN total_income REAL NOT NULL DEFAULT 0"
+            )
+        if "total_expenses" not in existing:
+            connection.execute(
+                "ALTER TABLE game_state ADD COLUMN total_expenses REAL NOT NULL DEFAULT 0"
+            )
 
     @staticmethod
     def _create_schema(connection: sqlite3.Connection) -> None:
@@ -119,6 +149,11 @@ class Persistence:
                 is_over INTEGER NOT NULL,
                 map_width INTEGER NOT NULL,
                 map_height INTEGER NOT NULL,
+                routes_json TEXT NOT NULL DEFAULT '[]',
+                income_log_json TEXT NOT NULL DEFAULT '{}',
+                expense_log_json TEXT NOT NULL DEFAULT '{}',
+                total_income REAL NOT NULL DEFAULT 0,
+                total_expenses REAL NOT NULL DEFAULT 0,
                 cities_json TEXT NOT NULL DEFAULT '[]',
                 facilities_json TEXT NOT NULL DEFAULT '[]'
             );
@@ -187,9 +222,14 @@ class Persistence:
                 tick_count,
                 map_width,
                 map_height,
+                routes_json,
+                income_log_json,
+                expense_log_json,
+                total_income,
+                total_expenses,
                 cities_json,
                 facilities_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 1,
@@ -204,6 +244,11 @@ class Persistence:
                 payload["tick_count"],
                 map_payload["width"],
                 map_payload["height"],
+                json.dumps(payload.get("routes", [])),
+                json.dumps(payload.get("income_log", {})),
+                json.dumps(payload.get("expense_log", {})),
+                payload.get("total_income", 0.0),
+                payload.get("total_expenses", 0.0),
                 json.dumps(map_payload.get("cities", [])),
                 json.dumps(map_payload.get("facilities", [])),
             ),
