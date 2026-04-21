@@ -53,6 +53,36 @@ class TestCityData:
         city.receive_cargo(rice)
         assert city.population == 52.0  # 50 + 10 * 0.2
 
+    def test_facility_receives_consumed_cargo_into_storage(self):
+        from src.core.entities import IronOre
+
+        mill = FacilityData(
+            x=0, y=0, rows=2, cols=2,
+            name="mill", facility_type="steel_mill",
+        )
+        mill.receive_cargo(IronOre(5.0))
+        assert mill.storage.get("iron_ore", 0.0) == 5.0
+
+    def test_facility_ignores_non_consumed_cargo(self):
+        from src.core.entities import Steel
+
+        farm = FacilityData(
+            x=0, y=0, rows=2, cols=2,
+            name="farm", facility_type="farm",
+        )
+        farm.receive_cargo(Steel(5.0))
+        assert farm.storage.get("steel", 0.0) == 0.0
+
+    def test_facility_receive_cargo_clamped_at_max_storage(self):
+        from src.core.entities import IronOre
+
+        mill = FacilityData(
+            x=0, y=0, rows=2, cols=2,
+            name="mill", facility_type="steel_mill",
+        )
+        mill.receive_cargo(IronOre(100.0))
+        assert mill.storage["iron_ore"] == FacilityData.MAX_STORAGE
+
     def test_receive_passenger(self):
         city = self._make_city(population=50)
         p = Passenger(20.0)
