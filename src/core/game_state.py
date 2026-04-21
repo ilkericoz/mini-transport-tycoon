@@ -5,8 +5,12 @@ from __future__ import annotations
 from enum import Enum
 from typing import Any
 
+from src.core.bus import Bus
+from src.core.bus_type import BusType
 from src.core.speed_type import SpeedType
 from src.core.action_stop_result import ActionStopResult
+from src.core.heavy_goods import HeavyGoods
+from src.core.heavy_goods_type import HeavyGoodsType
 from src.core.map import Map, CityData, FacilityData
 from src.core.place_road_result import PlaceRoadResult
 from src.core.route import Route, validate_route
@@ -46,6 +50,12 @@ class GameState:
         SpeedType.NORMAL: 1.0,
         SpeedType.FAST: 2.0,
         SpeedType.VERY_FAST: 4.0,
+    }
+    _ENTITY_NAME_TO_CLASS: dict[str, type] = {
+        "IronOre": IronOre,
+        "Passenger": Passenger,
+        "Rice": Rice,
+        "Steel": Steel,
     }
 
     def __init__(
@@ -894,7 +904,9 @@ class GameState:
         """Convert the runtime state into a JSON-serializable payload."""
         return {
             "player_capital": self._player_capital,
-            "owned_vehicles": self._serialize_json_value(self._owned_vehicles),
+            "owned_vehicles": [
+                self._serialize_vehicle(vehicle) for vehicle in self._owned_vehicles
+            ],
             "built_roads": self._serialize_json_value(self._built_roads),
             "demands": self._serialize_json_value(self._demands),
             "running": self._running,
@@ -902,6 +914,11 @@ class GameState:
             "is_over": self._is_over,
             "elapsed_game_time": self._elapsed_game_time,
             "tick_count": self._tick_count,
+            "routes": [self._serialize_route(route) for route in self._routes],
+            "income_log": self._serialize_json_value(self._income_log),
+            "expense_log": self._serialize_json_value(self._expense_log),
+            "total_income": self._total_income,
+            "total_expenses": self._total_expenses,
             "map": self._serialize_map(self._map),
         }
 
@@ -911,7 +928,7 @@ class GameState:
         state = cls(
             game_map=cls._deserialize_map(payload.get("map", {})),
             player_capital=int(payload.get("player_capital", cls.INITIAL_CAPITAL)),
-            owned_vehicles=list(payload.get("owned_vehicles", [])),
+            owned_vehicles=[],
             built_roads=list(payload.get("built_roads", [])),
             demands=list(payload.get("demands", [])),
             running=bool(payload.get("running", True)),
@@ -921,6 +938,18 @@ class GameState:
             tick_count=int(payload.get("tick_count", 0)),
         )
         state._restore_loaded_stops()
+        route_lookup = state._restore_loaded_routes(payload.get("routes", []))
+        state._restore_loaded_vehicles(payload.get("owned_vehicles", []), route_lookup)
+        state._income_log = {
+            str(key): float(value)
+            for key, value in payload.get("income_log", {}).items()
+        }
+        state._expense_log = {
+            str(key): float(value)
+            for key, value in payload.get("expense_log", {}).items()
+        }
+        state._total_income = float(payload.get("total_income", 0.0))
+        state._total_expenses = float(payload.get("total_expenses", 0.0))
         return state
 
     def _restore_loaded_stops(self) -> None:
@@ -931,6 +960,55 @@ class GameState:
                 continue
             self.add_stop(stop)
             self._ensure_stop_target(stop)
+
+    def _restore_loaded_routes(
+        self, route_payloads: list[dict[str, Any]]
+    ) -> dict[int, Route]:
+        self._routes = []
+        stop_lookup = {(stop.x, stop.y): stop for stop in self._stops}
+        route_lookup: dict[int, Route] = {}
+        max_route_id = 0
+
+        for payload in route_payloads:
+            stop_positions = payload.get("stops", [])
+            stops = [
+                stop_lookup[(int(pos[0]), int(pos[1]))]
+                for pos in stop_positions
+                if (int(pos[0]), int(pos[1])) in stop_lookup
+            ]
+            if len(stops) != len(stop_positions):
+                continue
+
+            route = Route(
+                stops,
+                game_map=self._map,
+                loop=bool(payload.get("loop", True)),
+            )
+            route.id = int(payload.get("id", route.id))
+            route.current_index = min(
+                max(0, int(payload.get("current_index", 0))),
+                max(0, len(route.stops) - 1),
+            )
+            self._routes.append(route)
+            route_lookup[route.id] = route
+            max_route_id = max(max_route_id, route.id)
+
+            for stop in route.stops:
+                stop.add_route(route)
+
+        Route._next_id = max(Route._next_id, max_route_id + 1)
+        return route_lookup
+
+    def _restore_loaded_vehicles(
+        self,
+        vehicle_payloads: list[dict[str, Any]],
+        route_lookup: dict[int, Route],
+    ) -> None:
+        self._owned_vehicles = []
+        for payload in vehicle_payloads:
+            vehicle = self._deserialize_vehicle(payload, route_lookup)
+            if vehicle is not None:
+                self._owned_vehicles.append(vehicle)
 
     @property
     def is_low_funds(self) -> bool:
@@ -1030,6 +1108,146 @@ class GameState:
         raise TypeError(
             f"Unsupported value in GameState serialization: {type(value).__name__}"
         )
+
+    @classmethod
+    def _serialize_route(cls, route: Route) -> dict[str, Any]:
+        return {
+            "id": route.id,
+            "loop": route.loop,
+            "current_index": route.current_index,
+            "stops": [[stop.x, stop.y] for stop in route.stops],
+        }
+
+    @classmethod
+    def _serialize_vehicle(cls, vehicle) -> dict[str, Any]:
+        return {
+            "kind": cls._vehicle_kind(vehicle),
+            "vehicle_type": cls._vehicle_type_name(vehicle),
+            "direction": int(getattr(vehicle, "_direction", 0)),
+            "current_position": [
+                float(getattr(vehicle, "_current_position", (0.0, 0.0))[0]),
+                float(getattr(vehicle, "_current_position", (0.0, 0.0))[1]),
+            ],
+            "gasoline_liters": float(getattr(vehicle, "_gasoline_liters", 0.0)),
+            "age": int(getattr(vehicle, "_age", 0)),
+            "maintenance_level": float(getattr(vehicle, "_maintenance_level", 0.0)),
+            "state": getattr(
+                getattr(vehicle, "_state", VehicleState.IN_GARAGE),
+                "name",
+                VehicleState.IN_GARAGE.name,
+            ),
+            "sprite_col": int(getattr(vehicle, "_sprite_col", 0)),
+            "waypoint_index": int(getattr(vehicle, "_waypoint_index", 1)),
+            "route_index": int(getattr(vehicle, "_route_index", 0)),
+            "delivery_distance": float(getattr(vehicle, "_delivery_distance", 0.0)),
+            "route_id": getattr(getattr(vehicle, "_route", None), "id", None),
+            "cargo_type": cls._serialize_vehicle_cargo_type(
+                getattr(vehicle, "_cargo_type", None)
+            ),
+            "cargo": cls._serialize_entity(getattr(vehicle, "_cargo", None)),
+        }
+
+    @classmethod
+    def _deserialize_vehicle(
+        cls,
+        payload: dict[str, Any],
+        route_lookup: dict[int, Route],
+    ):
+        kind = str(payload.get("kind", ""))
+        current_position_raw = payload.get("current_position", [0.0, 0.0])
+        current_position = (
+            float(current_position_raw[0]),
+            float(current_position_raw[1]),
+        )
+        direction = int(payload.get("direction", 0))
+
+        if kind == "Bus":
+            vehicle = Bus(
+                direction=direction,
+                current_position=current_position,
+                vehicle_type=BusType[str(payload["vehicle_type"])],
+                cargo_type=cls._deserialize_vehicle_cargo_type(
+                    payload.get("cargo_type")
+                ),
+            )
+        elif kind == "HeavyGoods":
+            vehicle = HeavyGoods(
+                direction=direction,
+                current_position=current_position,
+                vehicle_type=HeavyGoodsType[str(payload["vehicle_type"])],
+                cargo_type=cls._deserialize_vehicle_cargo_type(
+                    payload.get("cargo_type")
+                ),
+            )
+        else:
+            return None
+
+        vehicle._gasoline_liters = float(
+            payload.get("gasoline_liters", vehicle._gasoline_capacity)
+        )
+        vehicle._age = int(payload.get("age", 0))
+        vehicle._maintenance_level = float(payload.get("maintenance_level", 0.0))
+        vehicle._state = VehicleState[
+            str(payload.get("state", VehicleState.IN_GARAGE.name))
+        ]
+        vehicle._sprite_col = int(payload.get("sprite_col", 0))
+        vehicle._waypoint_index = max(1, int(payload.get("waypoint_index", 1)))
+        vehicle._route_index = max(0, int(payload.get("route_index", 0)))
+        vehicle._delivery_distance = float(payload.get("delivery_distance", 0.0))
+        vehicle._cargo = cls._deserialize_entity(payload.get("cargo"))
+        route_id = payload.get("route_id")
+        vehicle._route = route_lookup.get(int(route_id)) if route_id is not None else None
+        vehicle._just_arrived = False
+        return vehicle
+
+    @classmethod
+    def _serialize_vehicle_cargo_type(cls, cargo_type: type | None) -> str | None:
+        if cargo_type is None:
+            return None
+        return cargo_type.__name__
+
+    @classmethod
+    def _deserialize_vehicle_cargo_type(cls, cargo_type_name: Any) -> type | None:
+        if cargo_type_name is None:
+            return None
+        return cls._ENTITY_NAME_TO_CLASS.get(str(cargo_type_name))
+
+    @classmethod
+    def _serialize_entity(cls, entity) -> dict[str, Any] | None:
+        if entity is None:
+            return None
+        return {
+            "type": type(entity).__name__,
+            "amount": float(getattr(entity, "amount", 0.0)),
+        }
+
+    @classmethod
+    def _deserialize_entity(cls, payload: dict[str, Any] | None):
+        if payload is None:
+            return None
+        entity_class = cls._ENTITY_NAME_TO_CLASS.get(str(payload.get("type")))
+        if entity_class is None:
+            return None
+        return entity_class(float(payload.get("amount", 0.0)))
+
+    @staticmethod
+    def _vehicle_kind(vehicle) -> str:
+        if isinstance(vehicle, Bus):
+            return "Bus"
+        if isinstance(vehicle, HeavyGoods):
+            return "HeavyGoods"
+        raise TypeError(f"Unsupported vehicle type: {type(vehicle).__name__}")
+
+    @staticmethod
+    def _vehicle_type_name(vehicle) -> str:
+        name = getattr(vehicle, "_name", None)
+        for vehicle_type in BusType:
+            if vehicle_type.filename == name:
+                return vehicle_type.name
+        for vehicle_type in HeavyGoodsType:
+            if vehicle_type.filename == name:
+                return vehicle_type.name
+        raise TypeError(f"Unsupported vehicle variant: {name}")
 
     @staticmethod
     def _serialize_map(game_map: Map) -> dict[str, Any]:
