@@ -4,8 +4,8 @@ from src.core.entities import Passenger
 
 
 class BusType(Enum):
-    LARGE = ('bus_large',210,210,0.07,100,1200,500,12)
-    SMALL = ('bus_small',100,100,0.12,50,700,300,6)
+    LARGE = ('bus_large',210,210,0.35,100,1200,500,12)
+    SMALL = ('bus_small',100,100,0.60,50,700,300,6)
 
     def __init__(self,filename, width, height, speed, capacity,price,gas_capacity,maintenance_cost):
         self.filename = filename
