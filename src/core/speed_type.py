@@ -1,9 +1,9 @@
 from enum import IntEnum
 class SpeedType(IntEnum):
     PAUSE = (0 , "||")
-    NORMAL = (1, '1x')
-    FAST = (2, '2x')
-    VERY_FAST = (3,'4x')
+    NORMAL = (1, '2x')
+    FAST = (2, '4x')
+    VERY_FAST = (3,'8x')
     def __new__(cls, value, label):
         obj = int.__new__(cls, value)
         obj._value_ = value
