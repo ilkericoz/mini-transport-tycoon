@@ -101,9 +101,9 @@ class TestGameState:
     @pytest.mark.parametrize(
         ("speed", "expected_game_speed"),
         [
-            (SpeedType.NORMAL, 0.5),
-            (SpeedType.FAST, 1.0),
-            (SpeedType.VERY_FAST, 2.0),
+            (SpeedType.NORMAL, 1.0),
+            (SpeedType.FAST, 2.0),
+            (SpeedType.VERY_FAST, 4.0),
         ],
     )
     def test_tick_scales_vehicle_travel_by_speed(
@@ -129,9 +129,9 @@ class TestGameState:
 
         state.tick(0.5)
 
-        assert state.elapsed_game_time == pytest.approx(1.0)
+        assert state.elapsed_game_time == pytest.approx(2.0)
         assert state.tick_count == 1
-        assert state.formatted_game_time == "Day 1  08:01"
+        assert state.formatted_game_time == "Day 1  08:02"
 
     def test_to_dict_serializes_map_state(self):
         game_map = _make_map()
