@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Iterator
 
+from src.core.entities import Passenger, Rice, Steel
 from src.core.tile import Plain, Tile
 
 
@@ -33,6 +34,11 @@ class CityData:
     MAX_POPULATION: ClassVar[float] = 1000.0
     DEMAND_REGEN_RATE: ClassVar[float] = 0.5   # units regenerated per growth cycle
     DEMAND_CAP: ClassVar[int] = 100
+    DELIVERY_POPULATION_RATES: ClassVar[dict[type, float]] = {
+        Rice: 0.2,
+        Steel: 0.1,
+        Passenger: 0.05,
+    }
 
     def __post_init__(self) -> None:
         self._road_positions = self._generate_cross_roads()
@@ -226,17 +232,14 @@ class CityData:
         return False
 
     def receive_cargo(self, entity) -> None:
-        from src.core.entities import Passenger, Rice
-
         amount = getattr(entity, "amount", 0.0)
-        if amount > 0:
-            self.demand = max(0, self.demand - int(amount))
-        self.record_delivery(amount)
+        population_rate = self.DELIVERY_POPULATION_RATES.get(type(entity))
+        if amount <= 0 or population_rate is None:
+            return
 
-        if isinstance(entity, Rice):
-            self.population += amount * 0.2
-        elif isinstance(entity, Passenger):
-            self.population += amount * 0.05
+        self.demand = max(0, self.demand - int(amount))
+        self.record_delivery(amount)
+        self.population += amount * population_rate
 
 
 @dataclass

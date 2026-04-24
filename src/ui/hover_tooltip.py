@@ -102,7 +102,7 @@ class HoverTooltip:
     def _city_lines(self, city: CityData) -> list[tuple[str, bool]]:
         lines: list[tuple[str, bool]] = [(f"City — {city.name}", True)]
         lines.append((f"Population: {int(city.population)}", False))
-        lines.append(("Demands: Passengers, finished goods", False))
+        lines.append(("Demands: Passengers, food, finished goods", False))
         if city.waiting_passengers >= 0.05:
             lines.append(
                 (f"Waiting passengers: {city.waiting_passengers:.0f}", False)
