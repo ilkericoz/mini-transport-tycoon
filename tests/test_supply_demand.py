@@ -192,12 +192,12 @@ class TestGameStateSupplyDemand:
 
     def test_tick_triggers_production_at_interval(self, _m):
         state, farm, stop = self._make_state_with_farm_and_stop(_m)
-        state.tick(GameState.PRODUCTION_INTERVAL)
+        state.tick(GameState.PRODUCTION_INTERVAL / GameState._SPEED_MULTIPLIERS[state.speed])
         assert stop.inventory.get("rice", 0) > 0
 
     def test_tick_no_production_before_interval(self, _m):
         state, farm, stop = self._make_state_with_farm_and_stop(_m)
-        state.tick(GameState.PRODUCTION_INTERVAL * 0.5)
+        state.tick(GameState.PRODUCTION_INTERVAL * 0.5 / GameState._SPEED_MULTIPLIERS[state.speed])
         assert stop.inventory.get("rice", 0) == 0
 
     def test_goods_pushed_to_nearby_stop(self, _m):

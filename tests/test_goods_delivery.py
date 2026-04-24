@@ -308,8 +308,9 @@ class TestEndToEndDelivery:
         initial_money = state.player_capital
         initial_demand = city.demand
         # --- Run simulation ---
+        dt = 0.5 / GameState._SPEED_MULTIPLIERS[state.speed]
         for _ in range(50):
-            state.tick(0.5)
+            state.tick(dt)
 
         # --- Assertions ---
         assert state.player_capital > initial_money, "Player should earn money"

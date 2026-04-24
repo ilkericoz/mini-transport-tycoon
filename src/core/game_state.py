@@ -47,9 +47,9 @@ class GameState:
 
     _SPEED_MULTIPLIERS: dict[SpeedType, float] = {
         SpeedType.PAUSE: 0.0,
-        SpeedType.NORMAL: 1.0,
-        SpeedType.FAST: 2.0,
-        SpeedType.VERY_FAST: 4.0,
+        SpeedType.NORMAL: 2.0,
+        SpeedType.FAST: 4.0,
+        SpeedType.VERY_FAST: 8.0,
     }
     _ENTITY_NAME_TO_CLASS: dict[str, type] = {
         "IronOre": IronOre,
