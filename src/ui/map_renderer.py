@@ -4,6 +4,7 @@ MapRenderer — draws the tile grid onto the Pygame surface.
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING
 
 import pygame
@@ -153,6 +154,9 @@ class MapRenderer:
         self._overlay_cache: dict[str, pygame.Surface] = {}
         self._vehicle_sprite_cache: dict[tuple, pygame.Surface] = {}
         self._cargo_icon_cache: dict[tuple[str, int], pygame.Surface | None] = {}
+        # Smooth pixel positions for vehicles: id → [world_px_x, world_px_y]
+        self._vehicle_smooth_px: dict[int, list] = {}
+        self._smooth_clock: float = time.monotonic()
 
     # ── Public ──────────────────────────────────────────────────
 
@@ -286,13 +290,45 @@ class MapRenderer:
         cam_x, cam_y = camera.get_offset()
         sw, sh = surface.get_size()
 
+        now = time.monotonic()
+        render_dt = min(now - self._smooth_clock, 0.1)
+        self._smooth_clock = now
+
+        live_ids: set[int] = set()
         for vehicle in vehicles:
             if vehicle._state == VehicleState.IN_GARAGE:
                 continue
 
-            vx, vy = vehicle._current_position
-            sx = int(vx * ts - cam_x)
-            sy = int(vy * ts - cam_y)
+            vid = id(vehicle)
+            live_ids.add(vid)
+            lx, ly = vehicle._current_position
+            target_px = lx * ts
+            target_py = ly * ts
+
+            if vid not in self._vehicle_smooth_px:
+                self._vehicle_smooth_px[vid] = [target_px, target_py]
+
+            spx, spy = self._vehicle_smooth_px[vid]
+            dx = target_px - spx
+            dy = target_py - spy
+            dist_sq = dx * dx + dy * dy
+
+            if dist_sq > (ts * 4) ** 2:
+                # Too far behind (spawned / route reassigned) — snap
+                spx, spy = target_px, target_py
+            elif dist_sq > 1e-6:
+                # Move smooth pos toward logical pos at the vehicle's real pixel
+                # velocity.  Capped at dist so we never overshoot.
+                speed = getattr(vehicle, '_speed', 0.6)
+                px_per_s = speed * 8.0 * ts  # upper bound: VERY_FAST multiplier
+                max_step = min(dist_sq ** 0.5, px_per_s * render_dt)
+                frac = max_step / (dist_sq ** 0.5)
+                spx += dx * frac
+                spy += dy * frac
+
+            self._vehicle_smooth_px[vid] = [spx, spy]
+            sx = round(spx - cam_x)
+            sy = round(spy - cam_y)
 
             # Frustum cull
             if sx + ts < 0 or sy + ts < 0 or sx > sw or sy > sh:
@@ -319,6 +355,10 @@ class MapRenderer:
                 pygame.draw.rect(surface, (30, 30, 40), (bar_x - 1, bar_y - 1, bar_w + 2, bar_h + 2))
                 fill_ratio = min(1.0, cargo.amount / max(vehicle._capacity, 1))
                 pygame.draw.rect(surface, bar_color, (bar_x, bar_y, int(bar_w * fill_ratio), bar_h))
+
+        # Drop entries for vehicles no longer on screen (sold / garaged)
+        for stale in [k for k in self._vehicle_smooth_px if k not in live_ids]:
+            del self._vehicle_smooth_px[stale]
 
     def screen_to_tile(self, screen_x: int, screen_y: int, camera: Camera) -> tuple[int, int]:
         """Convert screen pixel coordinates to tile grid coordinates."""

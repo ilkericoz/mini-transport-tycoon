@@ -34,57 +34,99 @@ class Vehicle():
         self._waypoint_index = 1
         self._route_index = 0
 
-    def travel(self,game_speed=1) -> bool:
+    def travel(self, game_speed=1) -> bool:
         self._just_arrived = False
         if self._state == vs.BROKEN:
             return False
         if self._route is None or not self._route.stops:
             return False
 
-        target, is_final_waypoint = self._next_target()
-        if target is None:
+        # Raw movement budget for this tick (tile-units before slope adjustment).
+        budget = self._speed * game_speed
+        if budget <= 0:
             return False
-        destination_x, destination_y = target
-        current_x, current_y = self._current_position
-        dx = destination_x - current_x
-        dy = destination_y - current_y
-        if (dx * dx + dy * dy) < 0.01:
-        # if abs(dx) < 0.01 and abs(dy) < 0.01:
-            self._current_position = (destination_x, destination_y)
-            if is_final_waypoint:
-                if hasattr(type(self._route), "advance_index"):
-                    self._route_index = self._route.advance_index(
-                        getattr(self, "_route_index", 0)
-                    )
-                else:
-                    self._route.advance()
-                    self._route_index = getattr(self._route, "current_index", 0)
-                self._waypoint_index = 1
-                self._gasoline_liters = self._gasoline_capacity
-                self._just_arrived = True
-            else:
+
+        cur_x, cur_y = self._current_position
+        total_dist = 0.0
+        route_map = getattr(getattr(self, '_route', None), '_game_map', None)
+
+        for _ in range(128):
+            target, is_final = self._next_target()
+            if target is None:
+                break
+
+            tx, ty = target
+            dx, dy = tx - cur_x, ty - cur_y
+            dist_sq = dx * dx + dy * dy
+
+            if dist_sq < 1e-8:
+                # Already on this waypoint — advance without spending budget.
+                if is_final:
+                    self._current_position = (cur_x, cur_y)
+                    self._commit_travel(total_dist)
+                    return True
                 self._waypoint_index += 1
+                continue
+
+            dist = dist_sq ** 0.5
+            sf = self.slope_factor_for_step(route_map, (cur_x, cur_y), target)
+            move = budget * sf  # actual tile-distance achievable this step
+
+            # Update facing direction.
+            if abs(dx) > abs(dy):
+                self._sprite_col = 3 if dx > 0 else 2
+            else:
+                self._sprite_col = 0 if dy > 0 else 1
+
+            if move >= dist:
+                # Enough budget to reach this waypoint — arrive and keep going.
+                if not self.can_travel(total_dist + dist):
+                    break
+                total_dist += dist
+                budget -= dist / sf if sf > 1e-9 else budget
+                cur_x, cur_y = tx, ty
+                if is_final:
+                    self._current_position = (cur_x, cur_y)
+                    self._commit_travel(total_dist)
+                    return True
+                self._waypoint_index += 1
+                if budget <= 1e-9:
+                    break
+            else:
+                # Partial step — move as far as budget allows.
+                if not self.can_travel(total_dist + move):
+                    break
+                frac = move / dist
+                cur_x += dx * frac
+                cur_y += dy * frac
+                total_dist += move
+                break
+
+        if total_dist > 0:
+            self._current_position = (cur_x, cur_y)
+            self._gasoline_liters -= total_dist * 0.01
+            self._age += 1
+            if self._cargo is not None:
+                self._delivery_distance += total_dist
             return True
-        # Update facing direction based on movement
-        if abs(dx) > abs(dy):
-            self._sprite_col = 3 if dx > 0 else 2  # right or left
-        else:
-            self._sprite_col = 0 if dy > 0 else 1  # down or up
-        slope_factor = self.get_slope_factor(target)
-        length = max((dx**2 +dy**2)**0.5,1)
-        step_x = self._speed *game_speed * slope_factor * (dx / length)
-        step_y = self._speed*game_speed * slope_factor * (dy /length)
-        new_x = current_x + step_x
-        new_y = current_y + step_y
-        distance = (step_x**2 + step_y**2) ** 0.5
-        if not self.can_travel(distance):
-            return False
-        self._current_position = (new_x, new_y)
-        self._gasoline_liters -= distance * 0.01
-        self._age +=1
+        return False
+
+    def _commit_travel(self, dist: float) -> None:
+        """Deduct resources and mark arrival after reaching a stop."""
+        self._gasoline_liters -= dist * 0.01
+        self._age += 1
         if self._cargo is not None:
-            self._delivery_distance += distance
-        return True
+            self._delivery_distance += dist
+        if hasattr(type(self._route), "advance_index"):
+            self._route_index = self._route.advance_index(
+                getattr(self, "_route_index", 0)
+            )
+        else:
+            self._route.advance()
+            self._route_index = getattr(self._route, "current_index", 0)
+        self._waypoint_index = 1
+        self._gasoline_liters = self._gasoline_capacity
+        self._just_arrived = True
 
     def _next_target(self) -> tuple[tuple[float, float] | None, bool]:
         """Return (target_xy, is_final_waypoint).
