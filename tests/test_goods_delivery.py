@@ -282,7 +282,11 @@ class TestEndToEndDelivery:
         game_map = _make_flat_map()
         state = GameState(game_map=game_map)
         # --- Facility (producer) ---
-        farm = FacilityData(x=1, y=1, rows=2, cols=2, name="farm", facility_type="farm")
+        # NOTE: farm must be sized so only stop_a falls within SUPPLY_RADIUS (4).
+        # With a 2×2 farm tile (2,1) sits exactly 4 tiles from stop_b (6,1), so
+        # rice gets split 50/50 — each stop receives 0.5 units, int(0.5)==0, and
+        # city demand never decreases.
+        farm = FacilityData(x=1, y=1, rows=1, cols=1, name="farm", facility_type="farm")
         state.map._facilities.append(farm)
         # --- City (consumer) ---
         city = CityData(x=7, y=1, rows=3, cols=3, name="city", population=100, demand=100)
@@ -292,7 +296,7 @@ class TestEndToEndDelivery:
             state.map.get_tile(x, 1).has_road = True
 
         # --- Stops ---
-        state.place_stop(3, 1)
+        state.place_stop(2, 1)  # (2,1) is a cardinal neighbour of farm tile (1,1)
         state.place_stop(6, 1)
 
         stop_a, stop_b = state.stops
