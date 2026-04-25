@@ -296,7 +296,7 @@ class TestEndToEndDelivery:
             state.map.get_tile(x, 1).has_road = True
 
         # --- Stops ---
-        state.place_stop(3, 1)
+        state.place_stop(2, 1)  # (2,1) is a cardinal neighbour of farm tile (1,1)
         state.place_stop(6, 1)
 
         stop_a, stop_b = state.stops
