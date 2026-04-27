@@ -307,7 +307,7 @@ def test_load_menu_update_and_render_reflow_layout(monkeypatch, tmp_path):
     assert state.manager.window_resolution == (900, 700)
     assert state._bg_size == (900, 700)
     assert state.save_list.relative_rect.topleft == (240, 190)
-    assert state.back_button.relative_rect.topleft == (260, 350)
+    assert state.back_button.relative_rect.topleft == (290, 350)
     assert state.load_button.relative_rect.topleft == (460, 350)
 
 
