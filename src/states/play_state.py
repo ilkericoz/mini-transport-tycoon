@@ -676,61 +676,73 @@ class PlayState(State):
         self._route_selected_stops.clear()
 
     def _handle_panel_buttons(self, ui_element) -> bool:
-        """Handle button presses from route, vehicle shop, and fleet panels."""
+        """Delegate button presses to route, shop, picker, and fleet sub-handlers."""
+        return (
+            self._handle_route_panel_button(ui_element)
+            or self._handle_shop_button(ui_element)
+            or self._handle_picker_button(ui_element)
+            or self._handle_fleet_button(ui_element)
+        )
+
+    def _handle_route_panel_button(self, ui_element) -> bool:
+        """Handle route list actions (modify / delete); return True if consumed."""
         result = self._route_panel.handle_button(ui_element)
-        if result is not None:
-            action, route = result
-            if action == "modify":
-                self._begin_route_edit(route)
-            elif action == "delete":
-                self._show_route_delete_confirmation(route)
-            return True
+        if result is None:
+            return False
+        action, route = result
+        if action == "modify":
+            self._begin_route_edit(route)
+        elif action == "delete":
+            self._show_route_delete_confirmation(route)
+        return True
 
-        # Vehicle shop: buy a vehicle
+    def _handle_shop_button(self, ui_element) -> bool:
+        """Handle vehicle shop purchase button; return True if consumed."""
         result = self._vehicle_shop.handle_button(ui_element)
-        if result is not None:
-            vtype, category = result
-            self._buy_vehicle(vtype, category)
-            return True
+        if result is None:
+            return False
+        vtype, category = result
+        self._buy_vehicle(vtype, category)
+        return True
 
-        # Route picker (opens over fleet panel) — check before fleet row buttons
+    def _handle_picker_button(self, ui_element) -> bool:
+        """Handle route-picker assign/unassign actions; return True if consumed."""
         picker_result = self._fleet_panel.handle_picker_button(ui_element)
-        if picker_result is not None:
-            action, vehicle, route = picker_result
-            if action == "assign":
-                ok, msg = self.game._game_state.assign_vehicle_to_route(vehicle, route)
-                self.game._window.show_feedback_label(msg)
-                if ok:
-                    self._route_panel_snapshot = None
-                self._fleet_dirty = True
-            elif action == "unassign":
-                ok, msg = self.game._game_state.unassign_vehicle(vehicle)
-                self.game._window.show_feedback_label(msg)
-                if ok:
-                    self._route_panel_snapshot = None
-                self._fleet_dirty = True
-            return True
+        if picker_result is None:
+            return False
+        action, vehicle, route = picker_result
+        if action == "assign":
+            ok, msg = self.game._game_state.assign_vehicle_to_route(vehicle, route)
+            if ok:
+                self._route_panel_snapshot = None
+        else:
+            ok, msg = self.game._game_state.unassign_vehicle(vehicle)
+            if ok:
+                self._route_panel_snapshot = None
+        self.game._window.show_feedback_label(msg)
+        self._fleet_dirty = True
+        return True
 
-        # Fleet panel: stop/resume/sell/assign
+    def _handle_fleet_button(self, ui_element) -> bool:
+        """Handle fleet panel stop/resume/sell/assign actions; return True if consumed."""
         result = self._fleet_panel.handle_button(ui_element)
-        if result is not None:
-            action, vehicle = result
-            if action == "stop":
-                ok, msg = self.game._game_state.stop_vehicle(vehicle)
-            elif action == "resume":
-                ok, msg = self.game._game_state.resume_vehicle(vehicle)
-            elif action == "sell":
-                ok, msg = self.game._game_state.sell_vehicle(vehicle)
-            elif action == "assign":
-                self._fleet_panel.open_route_picker(vehicle)
-                return True
-            else:
-                return True
-            self.game._window.show_feedback_label(msg)
-            self._fleet_dirty = True
+        if result is None:
+            return False
+        action, vehicle = result
+        if action == "assign":
+            self._fleet_panel.open_route_picker(vehicle)
             return True
-
-        return False
+        action_map = {
+            "stop": self.game._game_state.stop_vehicle,
+            "resume": self.game._game_state.resume_vehicle,
+            "sell": self.game._game_state.sell_vehicle,
+        }
+        if action not in action_map:
+            return True
+        _, msg = action_map[action](vehicle)
+        self.game._window.show_feedback_label(msg)
+        self._fleet_dirty = True
+        return True
 
     def _buy_vehicle(self, vtype, category: str) -> None:
         """Purchase a vehicle of the given type."""
