@@ -115,231 +115,233 @@ class PlayState(State):
             self._finances_snapshot = None
 
     def handle_event(self, event) -> None:
-        if (
-            event.type == pygame_gui.UI_CONFIRMATION_DIALOG_CONFIRMED
-            and event.ui_element == self._route_delete_dialog
-        ):
+        """Dispatch incoming pygame events to the appropriate sub-handler."""
+        if self._handle_dialog_event(event):
+            return
+        if event.type == pygame.KEYDOWN:
+            if self._handle_keydown(event):
+                return
+        self.game._window.handle_event(event)
+        if self._route_delete_dialog is not None:
+            return
+        if event.type == pygame_gui.UI_BUTTON_PRESSED:
+            if self._handle_toolbar_button_press(event):
+                return
+        if self._handle_mode_cleanup():
+            return
+        mode = self.game._window.mode
+        if event.type == pygame.MOUSEMOTION:
+            self._handle_mouse_motion(event, mode)
+        elif event.type == pygame.MOUSEBUTTONDOWN:
+            self._handle_mouse_button_down(event, mode)
+        elif event.type == pygame.MOUSEBUTTONUP:
+            self._handle_mouse_button_up(event, mode)
+
+    def _handle_dialog_event(self, event) -> bool:
+        """Handle route-delete confirmation dialog events; return True if consumed."""
+        if (event.type == pygame_gui.UI_CONFIRMATION_DIALOG_CONFIRMED
+                and event.ui_element == self._route_delete_dialog):
             self._confirm_route_delete()
-            return
-
-        if (
-            event.type == pygame_gui.UI_WINDOW_CLOSE
-            and event.ui_element == self._route_delete_dialog
-        ):
+            return True
+        if (event.type == pygame_gui.UI_WINDOW_CLOSE
+                and event.ui_element == self._route_delete_dialog):
             self._clear_route_delete_confirmation()
-            return
+            return True
+        return False
 
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-            if self._fleet_panel.route_picker_open:
-                self._fleet_panel._close_route_picker()
-                return
-            if self._route_delete_dialog is not None:
-                self._dismiss_route_delete_confirmation()
-                return
-            if self._route_edit_target is not None:
-                self._cancel_route_edit()
-                return
-            if self._route_selected_stops:
-                self._route_selected_stops.clear()
-                self.game._window.show_feedback_label("Route cancelled")
-                return
-            if self._inspect_panel.visible:
-                self._inspect_panel.hide()
-                return
-            from src.states.pause_state import PauseState
-            self.game._game_state.pause()
-            self.game.change_state(PauseState(self.game, self))
-            return
+    def _handle_escape_key(self) -> bool:
+        """Handle ESC: dismiss overlays in priority order, or open pause menu."""
+        if self._fleet_panel.route_picker_open:
+            self._fleet_panel._close_route_picker()
+            return True
+        if self._route_delete_dialog is not None:
+            self._dismiss_route_delete_confirmation()
+            return True
+        if self._route_edit_target is not None:
+            self._cancel_route_edit()
+            return True
+        if self._route_selected_stops:
+            self._route_selected_stops.clear()
+            self.game._window.show_feedback_label("Route cancelled")
+            return True
+        if self._inspect_panel.visible:
+            self._inspect_panel.hide()
+            return True
+        from src.states.pause_state import PauseState
+        self.game._game_state.pause()
+        self.game.change_state(PauseState(self.game, self))
+        return True
 
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_r:
+    def _handle_keydown(self, event) -> bool:
+        """Handle keyboard shortcuts; return True if the event was consumed."""
+        if event.key == pygame.K_ESCAPE:
+            return self._handle_escape_key()
+        if event.key == pygame.K_r:
             self._show_routes = not self._show_routes
             label = "Routes visible" if self._show_routes else "Routes hidden"
             self.game._window.show_feedback_label(label, 1.0)
-            return
-
-        if event.type == pygame.KEYDOWN and event.key == pygame.K_RETURN:
+            return True
+        if event.key == pygame.K_RETURN:
             if self.game._window.mode == GameMode.ROUTE_BUILD and self._route_selected_stops:
                 self._route_build_confirm()
-                return
+                return True
+        return False
 
-        self.game._window.handle_event(event)
+    def _handle_toolbar_button_press(self, event) -> bool:
+        """Handle toolbar toggle buttons (finances, routes, shop, fleet); return True if consumed."""
+        if event.ui_element == self._finances_btn:
+            self._finances_panel.toggle()
+            self._finances_dirty = True
+            self._finances_snapshot = None
+            return True
+        if event.ui_element == self._routes_btn:
+            self._route_panel.toggle()
+            self._route_panel_snapshot = None
+            return True
+        if event.ui_element == self._shop_btn:
+            self._vehicle_shop.toggle()
+            return True
+        if event.ui_element == self._fleet_btn:
+            self._fleet_panel.toggle()
+            self._fleet_dirty = True
+            return True
+        return self._handle_panel_buttons(event.ui_element)
 
-        if self._route_delete_dialog is not None:
-            return
-
-        # Handle panel toggle buttons and panel actions
-        if event.type == pygame_gui.UI_BUTTON_PRESSED:
-            if event.ui_element == self._finances_btn:
-                self._finances_panel.toggle()
-                self._finances_dirty = True
-                self._finances_snapshot = None
-                return
-            if event.ui_element == self._routes_btn:
-                self._route_panel.toggle()
-                self._route_panel_snapshot = None
-                return
-            if event.ui_element == self._shop_btn:
-                self._vehicle_shop.toggle()
-                return
-            if event.ui_element == self._fleet_btn:
-                self._fleet_panel.toggle()
-                self._fleet_dirty = True
-                return
-            if self._handle_panel_buttons(event.ui_element):
-                return
-
-        if (
-            self._route_edit_target is not None
-            and self.game._window.mode != GameMode.ROUTE_BUILD
-        ):
-            self._cancel_route_edit()
-            return
-
-        # Clear route selection when switching away from ROUTE_BUILD
-        if (
-            self._route_edit_target is None
-            and self.game._window.mode != GameMode.ROUTE_BUILD
-            and self._route_selected_stops
-        ):
-            self._route_selected_stops.clear()
-
-        # Hide inspect panel when switching away from SELECT
-        if self.game._window.mode != GameMode.SELECT and self._inspect_panel.visible:
-            self._inspect_panel.hide()
-
+    def _handle_mode_cleanup(self) -> bool:
+        """Cancel stale state when the active mode changes; return True if event loop should stop."""
         mode = self.game._window.mode
-        if event.type == pygame.MOUSEMOTION:
-            if self._camera_drag_button is not None:
-                self._update_camera_drag(event.pos)
-            if mode in (GameMode.ROAD_BUILD,GameMode.TERRAFORM,GameMode.STOP_PLACE,GameMode.ROUTE_BUILD,GameMode.DEMOLISH,GameMode.SELECT):
-                self._hover_tile = self.game._window.screen_to_tile(event.pos)
-                if self._is_dragging and self._drag_start:
-                    self._update_drag_path()
-            else:
-                self._hover_tile = None
+        if self._route_edit_target is not None and mode != GameMode.ROUTE_BUILD:
+            self._cancel_route_edit()
+            return True
+        if self._route_edit_target is None and mode != GameMode.ROUTE_BUILD:
+            self._route_selected_stops.clear()
+        if mode != GameMode.SELECT and self._inspect_panel.visible:
+            self._inspect_panel.hide()
+        return False
 
-        elif event.type == pygame.MOUSEBUTTONDOWN:
-            if event.button in self.CAMERA_DRAG_BUTTONS:
-                if self._can_start_camera_drag(event.pos):
-                    self._start_camera_drag(event.button, event.pos)
-                return
+    def _handle_mouse_motion(self, event, mode) -> None:
+        """Update camera drag and hover tile on mouse movement."""
+        if self._camera_drag_button is not None:
+            self._update_camera_drag(event.pos)
+        hover_modes = (
+            GameMode.ROAD_BUILD, GameMode.TERRAFORM, GameMode.STOP_PLACE,
+            GameMode.ROUTE_BUILD, GameMode.DEMOLISH, GameMode.SELECT,
+        )
+        if mode in hover_modes:
+            self._hover_tile = self.game._window.screen_to_tile(event.pos)
+            if self._is_dragging and self._drag_start:
+                self._update_drag_path()
+        else:
+            self._hover_tile = None
 
-            if self.game._window._ui_manager.get_hovering_any_element():
-                return
-            if event.button == 1 and self.game._window.handle_minimap_click(event.pos):
-                self._hover_tile = None
-                return
+    def _handle_terraform_click(self, button: int, tile_pos: tuple) -> None:
+        """Raise or lower the clicked tile and show a feedback label."""
+        tx, ty = tile_pos
+        result = self.game._game_state.terraform_raise(tx, ty) if button == 1 else None
+        if result and result != "success":
+            self.game._window.show_feedback_label(result)
+        elif result == "success":
+            self.game._window.show_feedback_label("Terraformed!", 1.0)
 
-            tile_pos = self.game._window.screen_to_tile(event.pos)
-            if mode == GameMode.TERRAFORM and tile_pos:
-                tx, ty = tile_pos
-                if event.button == 1:
-                    result = self.game._game_state.terraform_raise(tx, ty)
-                else:
-                    result = None
-                if result and result != "success":
-                    self.game._window.show_feedback_label(result)
-                elif result == "success":
-                    self.game._window.show_feedback_label("Terraformed!", 1.0)
-                return
+    def _handle_mouse_button_down(self, event, mode) -> None:
+        """Dispatch left/right click actions based on the current build mode."""
+        if event.button in self.CAMERA_DRAG_BUTTONS:
+            if self._can_start_camera_drag(event.pos):
+                self._start_camera_drag(event.button, event.pos)
+            return
+        if self.game._window._ui_manager.get_hovering_any_element():
+            return
+        if event.button == 1 and self.game._window.handle_minimap_click(event.pos):
+            self._hover_tile = None
+            return
+        tile_pos = self.game._window.screen_to_tile(event.pos)
+        if mode == GameMode.TERRAFORM and tile_pos:
+            self._handle_terraform_click(event.button, tile_pos)
+            return
+        if mode == GameMode.SELECT and tile_pos and event.button == 1:
+            self._inspect_click(tile_pos, event.pos)
+            return
+        if mode == GameMode.DEMOLISH and tile_pos and event.button == 1:
+            self._demolish_mode(tile_pos)
+        if mode == GameMode.STOP_PLACE and tile_pos and event.button == 1:
+            tx, ty = tile_pos
+            result = self.game._game_state.place_stop(tx, ty)
+            self.game._window.show_feedback_label(result.value.replace("_", " ").capitalize())
+        if mode == GameMode.ROUTE_BUILD and tile_pos and event.button == 1:
+            self._route_build_click(tile_pos)
+            return
+        if event.button == 1 and self._hover_tile and mode == GameMode.ROAD_BUILD:
+            self._drag_start = self._hover_tile
+            self._is_dragging = True
+            self._drag_tiles = [self._hover_tile]
 
-            if mode == GameMode.SELECT and tile_pos and event.button == 1:
-                self._inspect_click(tile_pos, event.pos)
-                return
-
-            if mode == GameMode.DEMOLISH and tile_pos and event.button == 1:
-                self._demolish_mode(tile_pos)
-            if mode == GameMode.STOP_PLACE and tile_pos and event.button == 1:
-                tx, ty = tile_pos
-                result = self.game._game_state.place_stop(tx,ty)
-                self.game._window.show_feedback_label(result.value.replace("_", " ").capitalize())
-
-            if mode == GameMode.ROUTE_BUILD and tile_pos:
-                if event.button == 1:
-                    self._route_build_click(tile_pos)
-                    return
-
-            if event.button == 1 and self._hover_tile:
-                if mode == GameMode.ROAD_BUILD:
-                    self._drag_start = self._hover_tile
-                    self._is_dragging = True
-                    self._drag_tiles = [self._hover_tile]
-
-        elif event.type == pygame.MOUSEBUTTONUP:
-            if event.button == self._camera_drag_button:
-                should_treat_as_click = (
-                    event.button == 3
-                    and self._camera_drag_origin == event.pos
-                    and not self._camera_drag_moved
-                )
-                self._stop_camera_drag()
-                if should_treat_as_click:
-                    self._handle_secondary_click_release(event.pos, mode)
-                return
-
-            if event.button == 1 and self._is_dragging:
-                if mode == GameMode.ROAD_BUILD:
-                    self._place_drag_roads()
-                self._is_dragging = False
-                self._drag_start = None
-                self._drag_tiles = []
-
+    def _handle_mouse_button_up(self, event, mode) -> None:
+        """Finish camera drag or commit a road drag on mouse release."""
+        if event.button == self._camera_drag_button:
+            should_treat_as_click = (
+                event.button == 3
+                and self._camera_drag_origin == event.pos
+                and not self._camera_drag_moved
+            )
+            self._stop_camera_drag()
+            if should_treat_as_click:
+                self._handle_secondary_click_release(event.pos, mode)
+            return
+        if event.button == 1 and self._is_dragging:
+            if mode == GameMode.ROAD_BUILD:
+                self._place_drag_roads()
+            self._is_dragging = False
+            self._drag_start = None
+            self._drag_tiles = []
 
     def update(self, dt) -> None:
+        """Tick simulation, update floating texts, rebuild panels, and check win/loss."""
         self.game._window.handle_input()
         self.game._game_state.tick(dt)
         self.game._window.update(dt)
+        self._update_floating_texts(dt)
+        self._update_panels()
+        warning = self.game._game_state.check_low_funds_warning()
+        if warning:
+            self.game._window.show_feedback_label(warning, 3.0)
+        if self.game._game_state.is_over:
+            from src.states.game_over_state import GameOverState
+            self.game.change_state(GameOverState(self.game))
+        if self._inspect_panel.visible:
+            self._inspect_panel.update(self._selected_tile)
 
-        # Spawn floating texts for recent deliveries
+    def _update_floating_texts(self, dt) -> None:
+        """Spawn income floaters for new deliveries and prune expired ones."""
         for income, wx, wy in self.game._game_state.consume_recent_deliveries():
             self._floating_texts.append(FloatingText(f"+${income}", wx, wy))
             self._finances_dirty = True
-
-        # Update and prune floating texts
         for ft in self._floating_texts:
             ft.update(dt)
         self._floating_texts = [ft for ft in self._floating_texts if ft.alive]
 
-        # Rebuild fleet panel when visible and dirty
+    def _update_panels(self) -> None:
+        """Rebuild fleet, route, and finances panels when their data changes."""
         if self._fleet_panel.visible and self._fleet_dirty:
             self._fleet_panel.rebuild(
                 self.game._game_state.owned_vehicles,
                 self.game._game_state.routes,
             )
             self._fleet_dirty = False
-
         route_snapshot = self._route_panel_state()
         if self._route_panel.visible and route_snapshot != self._route_panel_snapshot:
             self._route_panel.rebuild(self.game._game_state)
             self._route_panel_snapshot = route_snapshot
         elif not self._route_panel.visible:
             self._route_panel_snapshot = None
-
-        # Rebuild finances panel when visible
         finances_snapshot = self._finances_panel_state()
-        if (
-            self._finances_panel.visible
-            and (
-                self._finances_dirty
-                or finances_snapshot != self._finances_snapshot
-            )
+        if self._finances_panel.visible and (
+            self._finances_dirty or finances_snapshot != self._finances_snapshot
         ):
             self._finances_panel.rebuild(self.game._game_state)
             self._finances_dirty = False
             self._finances_snapshot = finances_snapshot
         elif not self._finances_panel.visible:
             self._finances_snapshot = None
-
-        # One-time low funds warning popup
-        warning = self.game._game_state.check_low_funds_warning()
-        if warning:
-            self.game._window.show_feedback_label(warning, 3.0)
-
-        if self.game._game_state.is_over:
-            from src.states.game_over_state import GameOverState
-            self.game.change_state(GameOverState(self.game))
-        if self._inspect_panel.visible:
-            self._inspect_panel.update(self._selected_tile)
 
     def _finances_panel_state(self) -> tuple:
         game_state = self.game._game_state
@@ -357,139 +359,107 @@ class PlayState(State):
         )
 
     def render(self, screen) -> None:
+        """Render the world, overlays, UI panels, and tooltip for one frame."""
         self.game._window.render_world()
         mode = self.game._window.mode
-
-        # Draw existing route paths on the map
         if self._show_routes:
             self._render_route_paths(screen)
-
-        # Draw floating delivery income texts
         self._render_floating_texts(screen)
-
-        # Draw route-building selection
         if mode == GameMode.ROUTE_BUILD and self._route_selected_stops:
             self._render_route_build_selection(screen)
-
-        # World-space overlays (routes, floating text, selection) may cross
-        # the minimap frame — redraw it on top so it stays readable.
         self.game._window.render_minimap_overlay()
+        self._render_hover_highlight(screen, mode)
+        if self._hover_tile:
+            self._render_hover_cost_label(screen, mode)
+        self.game._window.render_ui()
+        self._hover_tooltip.render(screen, pygame.mouse.get_pos(), self.game._window._hover_tile)
 
+    def _render_hover_highlight(self, screen, mode) -> None:
+        """Draw a mode-specific highlight over the hovered tile."""
+        if not self._hover_tile:
+            return
+        ts = MapRenderer.TILE_SIZE
+        cam_x, cam_y = self.game._window._camera.get_offset()
+        tile_x, tile_y = self._hover_tile
+        sx = int(tile_x * ts - cam_x)
+        sy = int(tile_y * ts - cam_y)
         if mode == GameMode.ROAD_BUILD:
-            ts = MapRenderer.TILE_SIZE
-            cam_x, cam_y = self.game._window._camera.get_offset()
-
             if self._is_dragging and self._drag_tiles:
-                # Show drag preview for all tiles in the path
                 for tx, ty in self._drag_tiles:
                     self._draw_build_preview(screen, tx, ty, cam_x, cam_y, ts)
-            elif self._hover_tile:
-                # Single tile hover highlight
-                tile_x, tile_y = self._hover_tile
+            else:
                 self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
-
-        elif mode == GameMode.TERRAFORM and self._hover_tile:
-            ts = MapRenderer.TILE_SIZE
-            cam_x, cam_y = self.game._window._camera.get_offset()
-            tile_x, tile_y = self._hover_tile
-            sx = int(tile_x * ts - cam_x)
-            sy = int(tile_y * ts - cam_y)
-            tile = self.game._map.get_tile(tile_x, tile_y)
-
-            if tile:
-                can_raise = self.game._terrain.can_terraform_raise(tile)
-                can_lower = self.game._terrain.can_terraform_lower(tile)
-
-                if can_raise and can_lower:
-                    color = (255, 255, 0, 100)
-                elif can_raise:
-                    color = (0, 255, 0, 100)
-                elif can_lower:
-                    color = (0, 0, 180, 180)
-                else:
-                    color = (255, 0, 0, 100)
-
-                hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
-                hover_surf.fill(color)
-                screen.blit(hover_surf, (sx, sy))
-        elif mode == GameMode.STOP_PLACE and self._hover_tile:
-            ts = MapRenderer.TILE_SIZE
-            cam_x, cam_y = self.game._window._camera.get_offset()
-            tile_x, tile_y = self._hover_tile
-
+        elif mode == GameMode.STOP_PLACE:
             self._draw_build_preview(screen, tile_x, tile_y, cam_x, cam_y, ts)
+        elif mode == GameMode.TERRAFORM:
+            self._render_terraform_highlight(screen, tile_x, tile_y, sx, sy, ts)
+        elif mode == GameMode.DEMOLISH:
+            self._render_demolish_highlight(screen, tile_x, tile_y, sx, sy, ts)
 
-        elif mode == GameMode.DEMOLISH and self._hover_tile:
-            ts = MapRenderer.TILE_SIZE
-            cam_x, cam_y = self.game._window._camera.get_offset()
-            tile_x, tile_y = self._hover_tile
-            sx = int(tile_x * ts - cam_x)
-            sy = int(tile_y * ts - cam_y)
-            tile = self.game._map.get_tile(tile_x, tile_y)
-            if tile and (tile.has_road or (tile.occupant and tile.occupant.name == "stop")):
-                hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
-                hover_surf.fill((255, 60, 60, 80))
-                pygame.draw.rect(hover_surf, (255, 100, 100, 200), hover_surf.get_rect(), 2)
-                screen.blit(hover_surf, (sx, sy))
+    def _render_terraform_highlight(self, screen, tile_x, tile_y, sx, sy, ts) -> None:
+        """Colour-code the hovered tile based on whether it can be raised or lowered."""
+        tile = self.game._map.get_tile(tile_x, tile_y)
+        if not tile:
+            return
+        can_raise = self.game._terrain.can_terraform_raise(tile)
+        can_lower = self.game._terrain.can_terraform_lower(tile)
+        if can_raise and can_lower:
+            color = (255, 255, 0, 100)
+        elif can_raise:
+            color = (0, 255, 0, 100)
+        elif can_lower:
+            color = (0, 0, 180, 180)
+        else:
+            color = (255, 0, 0, 100)
+        hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
+        hover_surf.fill(color)
+        screen.blit(hover_surf, (sx, sy))
 
-        #show cost of building/terraforming
-        if self._hover_tile:
-            ts = MapRenderer.TILE_SIZE
-            cam_x, cam_y = self.game._window._camera.get_offset()
-            tx, ty = self._hover_tile
+    def _render_demolish_highlight(self, screen, tile_x, tile_y, sx, sy, ts) -> None:
+        """Draw a red tint over a demolishable road or stop tile."""
+        tile = self.game._map.get_tile(tile_x, tile_y)
+        if tile and (tile.has_road or (tile.occupant and tile.occupant.name == "stop")):
+            hover_surf = pygame.Surface((ts, ts), pygame.SRCALPHA)
+            hover_surf.fill((255, 60, 60, 80))
+            pygame.draw.rect(hover_surf, (255, 100, 100, 200), hover_surf.get_rect(), 2)
+            screen.blit(hover_surf, (sx, sy))
 
-            sx = int(tx * ts - cam_x)
-            sy = int(ty * ts - cam_y)
+    def _render_hover_cost_label(self, screen, mode) -> None:
+        """Draw the build/terraform cost label above the hovered tile."""
+        ts = MapRenderer.TILE_SIZE
+        cam_x, cam_y = self.game._window._camera.get_offset()
+        tx, ty = self._hover_tile
+        sx = int(tx * ts - cam_x)
+        sy = int(ty * ts - cam_y)
+        text, color = self._get_hover_cost_text(mode)
+        if not text:
+            return
+        label = self._ui_font.render(text, True, color)
+        bg = pygame.Surface((label.get_width() + 6, label.get_height() + 4), pygame.SRCALPHA)
+        bg.fill((0, 0, 0, 160))
+        screen.blit(bg, (sx, sy - label.get_height() - 6))
+        screen.blit(label, (sx + 3, sy - label.get_height() - 4))
 
-            mode = self.game._window.mode
-            text = None
-            color = (255, 255, 255)
-
-            if mode == GameMode.ROAD_BUILD:
-                cost = self.game._game_state.road_construction_cost
-                text = f"${cost}"
-                if self.game._game_state.player_capital < cost:
-                    color = (255, 80, 80)
-
-            elif mode == GameMode.TERRAFORM:
-                raise_cost = self.game._game_state.terraform_raise_cost
-                lower_cost = self.game._game_state.terraform_lower_cost
-                text = f"+ ${raise_cost} | - ${lower_cost}"
-
-                if self.game._game_state.player_capital < min(raise_cost, lower_cost):
-                    color = (255, 80, 80)
-
-            elif mode == GameMode.STOP_PLACE:
-                cost = self.game._game_state.STOP_CONSTRUCTION_COST
-                text = f"Stop ${cost}"
-                if self.game._game_state.player_capital < cost:
-                    color = (255, 80, 80)
-
-            if text:
-                label = self._ui_font.render(text, True, color)
-
-                bg = pygame.Surface(
-                    (label.get_width() + 6, label.get_height() + 4),
-                    pygame.SRCALPHA
-                )
-                bg.fill((0, 0, 0, 160))
-
-                screen.blit(bg, (sx, sy - label.get_height() - 6))
-                screen.blit(label, (sx + 3, sy - label.get_height() - 4))
-
-        # UI layer (bottom panel + pygame_gui toolbar) draws on top of
-        # world-space overlays so route polylines, floating text, and
-        # build previews can't obscure buttons.
-        self.game._window.render_ui()
-
-        # Info tooltip follows the cursor regardless of mode. Uses
-        # game_window._hover_tile because play_state only tracks hover in
-        # build/select modes. Drawn last so it sits over the UI too.
-        self._hover_tooltip.render(
-            screen,
-            pygame.mouse.get_pos(),
-            self.game._window._hover_tile,
-        )
+    def _get_hover_cost_text(self, mode) -> tuple[str | None, tuple]:
+        """Return (label_text, colour) for the current mode's cost indicator, or (None, white)."""
+        color = (255, 255, 255)
+        gs = self.game._game_state
+        if mode == GameMode.ROAD_BUILD:
+            cost = gs.road_construction_cost
+            if gs.player_capital < cost:
+                color = (255, 80, 80)
+            return f"${cost}", color
+        if mode == GameMode.TERRAFORM:
+            raise_cost, lower_cost = gs.terraform_raise_cost, gs.terraform_lower_cost
+            if gs.player_capital < min(raise_cost, lower_cost):
+                color = (255, 80, 80)
+            return f"+ ${raise_cost} | - ${lower_cost}", color
+        if mode == GameMode.STOP_PLACE:
+            cost = gs.STOP_CONSTRUCTION_COST
+            if gs.player_capital < cost:
+                color = (255, 80, 80)
+            return f"Stop ${cost}", color
+        return None, color
 
 
     def _update_drag_path(self) -> None:
@@ -699,61 +669,73 @@ class PlayState(State):
         self._route_selected_stops.clear()
 
     def _handle_panel_buttons(self, ui_element) -> bool:
-        """Handle button presses from route, vehicle shop, and fleet panels."""
+        """Delegate button presses to route, shop, picker, and fleet sub-handlers."""
+        return (
+            self._handle_route_panel_button(ui_element)
+            or self._handle_shop_button(ui_element)
+            or self._handle_picker_button(ui_element)
+            or self._handle_fleet_button(ui_element)
+        )
+
+    def _handle_route_panel_button(self, ui_element) -> bool:
+        """Handle route list actions (modify / delete); return True if consumed."""
         result = self._route_panel.handle_button(ui_element)
-        if result is not None:
-            action, route = result
-            if action == "modify":
-                self._begin_route_edit(route)
-            elif action == "delete":
-                self._show_route_delete_confirmation(route)
-            return True
+        if result is None:
+            return False
+        action, route = result
+        if action == "modify":
+            self._begin_route_edit(route)
+        elif action == "delete":
+            self._show_route_delete_confirmation(route)
+        return True
 
-        # Vehicle shop: buy a vehicle
+    def _handle_shop_button(self, ui_element) -> bool:
+        """Handle vehicle shop purchase button; return True if consumed."""
         result = self._vehicle_shop.handle_button(ui_element)
-        if result is not None:
-            vtype, category = result
-            self._buy_vehicle(vtype, category)
-            return True
+        if result is None:
+            return False
+        vtype, category = result
+        self._buy_vehicle(vtype, category)
+        return True
 
-        # Route picker (opens over fleet panel) — check before fleet row buttons
+    def _handle_picker_button(self, ui_element) -> bool:
+        """Handle route-picker assign/unassign actions; return True if consumed."""
         picker_result = self._fleet_panel.handle_picker_button(ui_element)
-        if picker_result is not None:
-            action, vehicle, route = picker_result
-            if action == "assign":
-                ok, msg = self.game._game_state.assign_vehicle_to_route(vehicle, route)
-                self.game._window.show_feedback_label(msg)
-                if ok:
-                    self._route_panel_snapshot = None
-                self._fleet_dirty = True
-            elif action == "unassign":
-                ok, msg = self.game._game_state.unassign_vehicle(vehicle)
-                self.game._window.show_feedback_label(msg)
-                if ok:
-                    self._route_panel_snapshot = None
-                self._fleet_dirty = True
-            return True
+        if picker_result is None:
+            return False
+        action, vehicle, route = picker_result
+        if action == "assign":
+            ok, msg = self.game._game_state.assign_vehicle_to_route(vehicle, route)
+            if ok:
+                self._route_panel_snapshot = None
+        else:
+            ok, msg = self.game._game_state.unassign_vehicle(vehicle)
+            if ok:
+                self._route_panel_snapshot = None
+        self.game._window.show_feedback_label(msg)
+        self._fleet_dirty = True
+        return True
 
-        # Fleet panel: stop/resume/sell/assign
+    def _handle_fleet_button(self, ui_element) -> bool:
+        """Handle fleet panel stop/resume/sell/assign actions; return True if consumed."""
         result = self._fleet_panel.handle_button(ui_element)
-        if result is not None:
-            action, vehicle = result
-            if action == "stop":
-                ok, msg = self.game._game_state.stop_vehicle(vehicle)
-            elif action == "resume":
-                ok, msg = self.game._game_state.resume_vehicle(vehicle)
-            elif action == "sell":
-                ok, msg = self.game._game_state.sell_vehicle(vehicle)
-            elif action == "assign":
-                self._fleet_panel.open_route_picker(vehicle)
-                return True
-            else:
-                return True
-            self.game._window.show_feedback_label(msg)
-            self._fleet_dirty = True
+        if result is None:
+            return False
+        action, vehicle = result
+        if action == "assign":
+            self._fleet_panel.open_route_picker(vehicle)
             return True
-
-        return False
+        action_map = {
+            "stop": self.game._game_state.stop_vehicle,
+            "resume": self.game._game_state.resume_vehicle,
+            "sell": self.game._game_state.sell_vehicle,
+        }
+        if action not in action_map:
+            return True
+        _, msg = action_map[action](vehicle)
+        self.game._window.show_feedback_label(msg)
+        self._fleet_dirty = True
+        return True
 
     def _buy_vehicle(self, vtype, category: str) -> None:
         """Purchase a vehicle of the given type."""
