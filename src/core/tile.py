@@ -15,21 +15,26 @@ class TileContent(ABC):
 
     @property
     def x(self) -> int:
+        """Grid column of this tile content."""
         return self._x
 
     @property
     def y(self) -> int:
+        """Grid row of this tile content."""
         return self._y
 
     @property
     def name(self) -> str:
+        """Identifier string for the content type (e.g. 'stop', 'plain')."""
         return self._name
 
     @property
     def height(self) -> float:
+        """Terrain elevation at this position."""
         return self._height
 
     def get_position(self) -> tuple[int, int]:
+        """Return (x, y) grid coordinates."""
         return (self._x, self._y)
 
     def __repr__(self) -> str:
@@ -65,30 +70,37 @@ class Tile:
 
     @property
     def x(self) -> int:
+        """Grid column of this tile."""
         return self._x
 
     @property
     def y(self) -> int:
+        """Grid row of this tile."""
         return self._y
 
     @property
     def height(self) -> float:
+        """Terrain elevation (0.0–1.0 range, higher = steeper)."""
         return self._height
 
     @height.setter
     def height(self, value: float) -> None:
+        """Set terrain elevation."""
         self._height = value
 
     @property
     def has_road(self) -> bool:
+        """True if a road has been built on this tile."""
         return self._has_road
 
     @has_road.setter
     def has_road(self, value: bool) -> None:
+        """Mark or unmark this tile as having a road."""
         self._has_road = value
 
     @property
     def occupant(self) -> TileContent | None:
+        """The object occupying this tile (city, facility, stop), or None."""
         return self._occupant
 
     # ── Public methods ──────────────────────────────────────────
