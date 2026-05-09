@@ -22,6 +22,7 @@ class Stop(TileContent):
         frame_height: int = DEFAULT_FRAME_HEIGHT,
         frame_width: int = DEFAULT_FRAME_WIDTH,
     ):
+        """Create a stop tile content at map position (x, y)."""
         super().__init__(x,y,frame_height,frame_width,'stop')
         self._neighbour_object = None
         self._routes = set()

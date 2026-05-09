@@ -6,6 +6,7 @@ class TileContent(BaseTileContent):
     """TileContent subclass that also holds sprite rendering metadata."""
 
     def __init__(self,x,y,frame_height,frame_width,name,height=0,sprite_x=0,sprite_y=0):
+        """Load the sprite sheet and store frame dimensions and offset."""
         super().__init__(x=x, y=y, name=name, height=height)
         self._frame_height = int(frame_height)
         self._frame_width = int(frame_width)

@@ -41,9 +41,11 @@ class CityData:
     }
 
     def __post_init__(self) -> None:
+        """Generate the initial cross-road pattern after dataclass field initialisation."""
         self._road_positions = self._generate_cross_roads()
 
     def _generate_cross_roads(self) -> set[tuple[int, int]]:
+        """Return tile positions for a '+' shaped road through the centre of this city."""
         road_positions: set[tuple[int, int]] = set()
         mid_row = self.rows // 2
         mid_col = self.cols // 2
@@ -373,6 +375,7 @@ class Map:
     """
 
     def __init__(self, width: int = 64, height: int = 64) -> None:
+        """Initialise an empty grid; call generate() to populate tiles and entities."""
         self._width = width
         self._height = height
         self._tiles: list[list[Tile]] = []
@@ -449,4 +452,5 @@ class Map:
             yield from row
 
     def __repr__(self) -> str:
+        """Return a concise map size string."""
         return f"Map({self._width}x{self._height}, {self._width * self._height} tiles)"

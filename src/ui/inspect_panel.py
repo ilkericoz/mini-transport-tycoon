@@ -20,6 +20,7 @@ class InspectPanel:
         manager: pygame_gui.UIManager,
         game_state: GameState | None = None,
     ) -> None:
+        """Store manager and optional game_state reference; panel starts hidden."""
         self._manager = manager
         self._game_state = game_state
         self._panel = None
@@ -28,15 +29,18 @@ class InspectPanel:
 
     @property
     def visible(self) -> bool:
+        """True while an inspect panel widget is displayed."""
         return self._panel is not None
 
     def hide(self) -> None:
+        """Destroy the panel and all child label elements."""
         if self._panel:
             self._panel.kill()
             self._panel = None
         self._elements.clear()
 
     def show_city(self, city, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        """Display a panel with city stats (population, demand, passengers, tiles)."""
         self._last_position = [screen_pos,screen_size]
         lines = [
             f"City: {city.name}",
@@ -49,6 +53,7 @@ class InspectPanel:
         self._build(lines, screen_pos, screen_size)
 
     def show_facility(self, facility, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        """Display a panel with facility stats (type, status, output, storage)."""
         self._last_position = [screen_pos,screen_size]
         ftype = facility.facility_type.replace("_", " ").title()
         lines = [
@@ -80,11 +85,13 @@ class InspectPanel:
         self._build(lines, screen_pos, screen_size)
 
     def _facility_output_waiting(self, facility) -> float:
+        """Return output cargo waiting, preferring game_state over direct facility access."""
         if self._game_state is not None:
             return self._game_state.get_facility_output_waiting(facility)
         return facility.output_stockpile()
 
     def show_stop(self, stop, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        """Display a panel with stop info (position, route membership, cargo)."""
         self._last_position = [screen_pos,screen_size]
         lines = [
             f"Stop at ({stop.x}, {stop.y})",
@@ -107,6 +114,7 @@ class InspectPanel:
         self._build(lines, screen_pos, screen_size)
 
     def show_vehicle(self, vehicle, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        """Display a panel with vehicle stats (name, state, speed, cargo, route)."""
         self._last_position = [screen_pos,screen_size]
         display_name = vehicle._name.replace("_", " ").title()
         state_str = vehicle._state.name.replace("_", " ").title()
@@ -135,6 +143,7 @@ class InspectPanel:
         self._build(lines, screen_pos, screen_size)
 
     def show_tile(self, tile, screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        """Display a panel with raw tile info (coordinates, height, road status)."""
         self._last_position = [screen_pos,screen_size]
         lines = [
             f"Tile ({tile.x}, {tile.y})",
@@ -163,6 +172,7 @@ class InspectPanel:
             self.show_tile(entity, self._last_position[0], self._last_position[0])
 
     def _build(self, lines: list[str], screen_pos: tuple[int, int], screen_size: tuple[int, int]) -> None:
+        """Create a panel near screen_pos containing the given text lines."""
         self.hide()
 
         panel_h = self.PADDING * 2 + len(lines) * self.LINE_HEIGHT + 4

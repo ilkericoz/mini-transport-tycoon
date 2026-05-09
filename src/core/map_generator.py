@@ -21,6 +21,7 @@ class _PerlinNoise:
     """Simple 2D Perlin noise generator."""
 
     def __init__(self, seed: int = 0) -> None:
+        """Initialise the permutation table from seed for deterministic noise output."""
         self._seed = seed
         # Build a permutation table
         rng = random.Random(seed)
@@ -99,6 +100,7 @@ class MapGenerator:
         width: int = 64,
         height: int = 64,
     ) -> None:
+        """Set up the noise generator and placed-rect tracker for the given grid size and seed."""
         self._seed = seed if seed is not None else random.randint(0, 2**31)
         self._width = width
         self._height = height

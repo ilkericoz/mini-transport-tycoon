@@ -76,6 +76,7 @@ class GameState:
         elapsed_game_time: float = 0.0,
         tick_count: int = 0,
     ) -> None:
+        """Initialise game state with map, economy values, vehicles, roads, and simulation settings."""
         self._map = game_map if game_map is not None else Map(width=0, height=0)
         self._terrain = terrain if terrain is not None else Terrain(self._map)
         self._player_capital = player_capital

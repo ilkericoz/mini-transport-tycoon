@@ -8,6 +8,7 @@ class TileContent(ABC):
     """Abstract base for anything that can occupy a tile."""
 
     def __init__(self, x: int, y: int, name: str = "", height: float = 0.0) -> None:
+        """Store grid position, content name, and height."""
         self._x = x
         self._y = y
         self._name = name
@@ -38,6 +39,7 @@ class TileContent(ABC):
         return (self._x, self._y)
 
     def __repr__(self) -> str:
+        """Return a concise debug string."""
         return f"{self.__class__.__name__}({self._x}, {self._y})"
 
 
@@ -45,6 +47,7 @@ class Plain(TileContent):
     """Empty terrain — the default tile content."""
 
     def __init__(self, x: int, y: int) -> None:
+        """Create a plain-terrain tile content at (x, y)."""
         super().__init__(x, y, name="plain")
 
 
@@ -60,6 +63,7 @@ class Tile:
     """
 
     def __init__(self, x: int, y: int, height: float = 0.0) -> None:
+        """Initialise an empty tile at grid position (x, y) with the given height."""
         self._x = x
         self._y = y
         self._height = height
@@ -118,6 +122,7 @@ class Tile:
         self._occupant = None
 
     def __repr__(self) -> str:
+        """Return a concise debug string showing position, height, road, and occupant."""
         occupant_str = self._occupant.__class__.__name__ if self._occupant else "empty"
         road_str = ", road" if self._has_road else ""
         return f"Tile({self._x}, {self._y}, h={self._height:.2f}{road_str}, {occupant_str})"

@@ -13,6 +13,7 @@ class Vehicle():
                  load=None
                  ,route : Route = None
                  ,maintenance_interval: int = 0, state: vs = vs.IN_GARAGE ):
+        """Initialise vehicle stats, sprite, assigned route, and starting state."""
         self._cargo = load
         self._speed = speed
         self._cargo_type = cargo_type

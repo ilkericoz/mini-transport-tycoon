@@ -19,6 +19,7 @@ class Route:
     _next_id: int = 1
 
     def __init__(self, stops: list[Stop], game_map: Map | None = None, loop: bool = True) -> None:
+        """Assign a unique id, store stops, and compute BFS path segments if map is given."""
         self.id: int = Route._next_id
         Route._next_id += 1
 
@@ -192,6 +193,7 @@ class Route:
         return False
 
     def __repr__(self) -> str:
+        """Return a debug string with route id, stop positions, and validity."""
         stop_names = [f"({s.x},{s.y})" for s in self.stops]
         return f"Route(id={self.id}, stops={stop_names}, valid={self.is_valid})"
 

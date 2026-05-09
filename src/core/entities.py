@@ -7,6 +7,7 @@ class Entity:
     """Base class for all cargo and passenger types."""
 
     def __init__(self, amount: float):
+        """Store the cargo quantity in units."""
         self.amount = amount
 
 class IronOre(Entity):

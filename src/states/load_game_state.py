@@ -15,12 +15,15 @@ from pathlib import Path
 
 
 class LoadGameState(State):
+    """State for browsing, loading, and deleting save slots."""
+
     def __init__(
         self,
         game,
         screen_size: tuple[int, int] = (1024, 768),
         save_dir: str = SAVE_DIR,
     ):
+        """Build the save-slot list and navigation buttons."""
         super().__init__(game)
         self.screen_size = screen_size
         self.save_dir = save_dir
@@ -37,6 +40,7 @@ class LoadGameState(State):
         self._bg_size = (0, 0)
 
     def handle_event(self, event):
+        """Route UI events: selection, load, back, and delete buttons."""
         self.manager.process_events(event)
 
         if (
@@ -74,9 +78,11 @@ class LoadGameState(State):
                 self._pending_delete_path = None
 
     def update(self, dt):
+        """Tick the UI manager."""
         self.manager.update(dt)
 
     def render(self, screen):
+        """Draw the background image, title, and UI elements."""
         screen.fill((30, 30, 30))
         current_size = screen.get_size()
         if self._bg_scaled is None or current_size != self._bg_size:
@@ -91,6 +97,7 @@ class LoadGameState(State):
         self.manager.draw_ui(screen)
 
     def _build_ui(self):
+        """Create the save-slot list, load, back, and delete buttons."""
         self.save_list = pygame_gui.elements.UISelectionList(
             relative_rect=pygame.Rect(0, 0, 420, 140),
             item_list=[NO_SAVES_MESSAGE],
@@ -120,6 +127,7 @@ class LoadGameState(State):
         self.delete_button.disable()
 
     def _refresh_save_list(self) -> None:
+        """Reload save slots from disk and repopulate the list widget."""
         save_slots = list_save_slots(self.save_dir)
         self._save_slots_by_label = {
             format_save_slot_label(save_slot): save_slot for save_slot in save_slots
@@ -133,6 +141,7 @@ class LoadGameState(State):
         self.delete_button.disable()
 
     def _handle_save_selection(self) -> None:
+        """Enable or disable action buttons based on the selected list item."""
         selected_label = self.save_list.get_single_selection()
         if selected_label in self._save_slots_by_label:
             self._selected_save_label = selected_label
@@ -145,11 +154,13 @@ class LoadGameState(State):
         self.delete_button.disable()
 
     def _get_selected_save_slot(self) -> SaveSlot | None:
+        """Return the SaveSlot matching the current list selection, or None."""
         if self._selected_save_label is None:
             return None
         return self._save_slots_by_label.get(self._selected_save_label)
 
     def _update_layout(self, screen):
+        """Reposition all UI elements to match the current window size."""
         width, height = screen.get_size()
 
         if (width, height) != self.screen_size:
@@ -173,6 +184,7 @@ class LoadGameState(State):
         self.delete_button.set_relative_position((center_x + spacing // 2, center_y+button_height+spacing))
 
     def _delete_save(self, save_path) -> None:
+        """Delete the save file at save_path and refresh the slot list."""
         save_path = Path(save_path)
 
         if save_path.exists():
