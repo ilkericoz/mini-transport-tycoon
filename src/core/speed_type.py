@@ -1,5 +1,6 @@
 from enum import IntEnum
 class SpeedType(IntEnum):
+    """Simulation speed levels with a human-readable label."""
     PAUSE = (0 , "||")
     NORMAL = (1, '2x')
     FAST = (2, '4x')

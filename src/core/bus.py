@@ -3,6 +3,7 @@ from src.core.vehicle import Vehicle
 
 
 class Bus(Vehicle):
+    """Passenger bus vehicle, parameterised by BusType."""
     def __init__(self, direction, current_position, vehicle_type: BusType, cargo_type=None):
         vt = vehicle_type
         if cargo_type is None:

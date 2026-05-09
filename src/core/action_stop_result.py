@@ -2,6 +2,7 @@ from enum import Enum
 
 
 class ActionStopResult(Enum):
+    """Outcome codes returned by stop placement and demolition actions."""
     SUCCESS = "success"
     TILE_OCCUPIED = "tile_occupied"
     INSUFFICIENT_FUNDS = "insufficient_funds"

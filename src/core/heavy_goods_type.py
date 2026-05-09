@@ -4,6 +4,7 @@ from src.core.entities import IronOre, Rice, Steel
 
 
 class HeavyGoodsType(Enum):
+    """Freight truck variants with cargo class, speed, capacity, price, and sprite metadata."""
     STEEL_LARGE = ('steel_large',100,100,0.30,200,2000,600,20)
     STEEL_SMALL = ('steel_small',100,100,0.50,100,1200,400,12)
     RICE_LARGE = ('rice_large',140,140,0.35,180,1600,500,14)

@@ -3,6 +3,7 @@ from src.core.vehicle import Vehicle
 
 
 class HeavyGoods(Vehicle):
+    """Freight truck vehicle, parameterised by HeavyGoodsType."""
     def __init__(self, direction, current_position, vehicle_type: HeavyGoodsType, cargo_type=None):
         vt = vehicle_type
         # Fall back to the cargo class that matches the truck variant so

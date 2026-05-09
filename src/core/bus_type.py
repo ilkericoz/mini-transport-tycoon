@@ -4,6 +4,7 @@ from src.core.entities import Passenger
 
 
 class BusType(Enum):
+    """Bus variants with speed, capacity, price, and sprite metadata."""
     LARGE = ('bus_large',210,210,0.35,100,1200,500,12)
     SMALL = ('bus_small',100,100,0.60,50,700,300,6)
 
