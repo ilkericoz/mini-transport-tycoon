@@ -20,6 +20,8 @@ from src.core.speed_type import SpeedType
 
 @dataclass(frozen=True)
 class BottomControlsLayout:
+    """Pre-computed pixel rects for the bottom toolbar and speed buttons."""
+
     panel_height: int
     toolbar_rects: dict[GameMode, pygame.Rect]
     speed_rects: dict[SpeedType, pygame.Rect]
@@ -64,6 +66,7 @@ class GameWindow:
     SPEED_BUTTON_PREFERRED_WIDTH = 52
 
     def __init__(self, game_map: Map, terrain: Terrain,game_state: GameState) -> None:
+        """Initialise the display, sprite manager, renderer, camera, and UI."""
         pygame.init()
         pygame.display.set_caption(self.TITLE)
 
@@ -158,12 +161,16 @@ class GameWindow:
 
     @property
     def running(self) -> bool:
+        """False after a QUIT event is received."""
         return self._running
+
     @property
     def mode(self):
+        """The currently active GameMode (toolbar selection)."""
         return self._mode
-    
+
     def handle_event(self, event) -> None:
+        """Handle QUIT, resize, F11 fullscreen, mouse hover, and toolbar clicks."""
         self._ui_manager.process_events(event)
         if event.type == pygame.QUIT:
             self._running = False
@@ -246,6 +253,7 @@ class GameWindow:
         self._resize_callbacks.append(cb)
 
     def remove_resize_callback(self, cb) -> None:
+        """Unregister a previously added resize callback."""
         if cb in self._resize_callbacks:
             self._resize_callbacks.remove(cb)
 
@@ -303,15 +311,18 @@ class GameWindow:
         self._minimap.render(self._screen)
 
     def screen_to_tile(self, pos) -> tuple[int, int] | None:
+        """Convert a screen pixel position to a map tile coordinate, or None if over UI."""
         mx, my = pos
         if self._minimap.contains_point(mx, my, self._screen.get_size()):
             return None
         return self._renderer.screen_to_tile(mx,my,self._camera)
 
     def handle_minimap_click(self, pos: tuple[int, int]) -> bool:
+        """Forward a screen click to the minimap; return True if consumed."""
         return self._minimap.handle_click(*pos)
-    
+
     def set_speed(self,speed) -> None:
+        """Set simulation speed, highlight the matching button, and pause/run the sim."""
         self._speed = speed
         for s, btn in self._speed_buttons.items():
             if s == speed:
@@ -325,6 +336,7 @@ class GameWindow:
             self._game_state.set_speed(speed)
 
     def set_mode(self, mode) -> None:
+        """Activate mode and update toolbar button selection highlights."""
         self._mode = mode
 
         for m, btn in self._toolbar_buttons.items():
@@ -332,7 +344,9 @@ class GameWindow:
                 btn.select()
             else:
                 btn.unselect()
+
     def update(self, dt) -> None:
+        """Tick UI manager, show city-growth banners, and manage feedback label lifetime."""
         self._ui_manager.update(dt)
         for city in self._game_state.consume_city_growth():
             self.show_feedback_label(
@@ -348,6 +362,7 @@ class GameWindow:
                 self._recenter_feedback_label()
 
     def show_feedback_label(self, text, duration=2.0) -> None:
+        """Display a centred feedback banner for duration seconds."""
         if self._feedback_label:
             self._feedback_label.kill()
         rect = self._feedback_label_rect(text)
@@ -358,6 +373,7 @@ class GameWindow:
         self._feedback_timer = duration
 
     def _feedback_label_rect(self, text: str) -> pygame.Rect:
+        """Compute a centred Rect for the feedback label based on text length."""
         screen_w, screen_h = self._screen.get_size()
         font = pygame.font.Font(None, 24)
         text_w, text_h = font.size(text)
@@ -370,6 +386,7 @@ class GameWindow:
         )
 
     def _recenter_feedback_label(self) -> None:
+        """Reposition or resize the feedback label after a window resize."""
         text = getattr(self, "_feedback_label_text", None)
         if text is None:
             return
@@ -381,6 +398,7 @@ class GameWindow:
     # ── Private ─────────────────────────────────────────────────
 
     def _hud_balance_color(self, capital: int) -> tuple[int, int, int]:
+        """Return red/yellow/white depending on how close the player is to bankruptcy."""
         if capital < GameState.CRITICAL_FUNDS_THRESHOLD:
             return self.HUD_CRITICAL_FUNDS_COLOR
         if capital < GameState.LOW_FUNDS_THRESHOLD:
@@ -388,6 +406,7 @@ class GameWindow:
         return self.HUD_COLOR
 
     def _hud_rows(self) -> list[tuple[str, str]]:
+        """Return (label, value) pairs displayed in the HUD info section."""
         return [
             ("Mode", self._mode.label),
             ("Vehicles", str(len(self._game_state.owned_vehicles))),
@@ -512,6 +531,7 @@ class GameWindow:
         button_height: int,
         gap: int,
     ) -> dict:
+        """Compute a centred row of equally spaced button rects for the given items."""
         row_width = len(items) * button_width + max(0, len(items) - 1) * gap
         start_x = area_left + max(0, (area_width - row_width) // 2)
         rects = {}
@@ -525,6 +545,7 @@ class GameWindow:
         return rects
 
     def _build_bottom_controls_layout(self) -> BottomControlsLayout:
+        """Compute pixel rects for all toolbar and speed buttons at the current window size."""
         screen_w, screen_h = self._screen.get_size()
         modes = [
             GameMode.NORMAL,
@@ -630,6 +651,7 @@ class GameWindow:
         )
 
     def _create_toolbar(self) -> None:
+        """Instantiate toolbar mode-select buttons from the computed layout."""
         layout = self._build_bottom_controls_layout()
         self._bottom_panel_height = layout.panel_height
         self._minimap.set_bottom_padding(layout.panel_height)
@@ -645,6 +667,7 @@ class GameWindow:
         self._toolbar_buttons[self._mode].select()
 
     def _create_speed_controls(self) -> None:
+        """Instantiate speed-select buttons (Pause/Normal/Fast/VeryFast) from the layout."""
         layout = self._build_bottom_controls_layout()
         self._bottom_panel_height = layout.panel_height
         self._minimap.set_bottom_padding(layout.panel_height)
@@ -659,6 +682,7 @@ class GameWindow:
         self._speed_buttons[self._speed].select()
     
     def _draw_bottom_panel_bg(self) -> None:
+        """Render a semi-transparent dark strip behind the toolbar buttons."""
         screen_w, screen_h = self._screen.get_size()
         panel_rect = pygame.Rect(
             0,

@@ -21,6 +21,7 @@ class Camera:
         screen_width: int,
         screen_height: int,
     ) -> None:
+        """Initialise with map and screen pixel dimensions."""
         self._x: float = 0.0
         self._y: float = 0.0
         self._speed = self.DEFAULT_SPEED
@@ -33,18 +34,22 @@ class Camera:
 
     @property
     def x(self) -> float:
+        """Current horizontal camera offset in pixels."""
         return self._x
 
     @property
     def y(self) -> float:
+        """Current vertical camera offset in pixels."""
         return self._y
 
     @property
     def speed(self) -> int:
+        """Pixels moved per frame when holding an arrow key."""
         return self._speed
 
     @speed.setter
     def speed(self, value: int) -> None:
+        """Set pixels-per-frame movement speed (minimum 1)."""
         self._speed = max(1, value)
 
     # ── Public methods ──────────────────────────────────────────

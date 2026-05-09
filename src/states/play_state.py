@@ -13,9 +13,12 @@ from src.ui.game_mode import GameMode
 
 
 class PlayState(State):
+    """The main gameplay state: map display, building, routing, and vehicle management."""
+
     CAMERA_DRAG_BUTTONS = (2, 3)
 
     def __init__(self, game,screen_size:tuple[int,int]=(1024, 768)):
+        """Set up all UI panels, overlay state, and register the resize callback."""
         super().__init__(game)
         self.screen_size=screen_size
         self._hover_tile:tuple[int, int] | None = None
@@ -70,6 +73,7 @@ class PlayState(State):
         self._selected_tile = None
 
     def _build_top_right_buttons(self, screen_w: int, screen_h: int) -> None:
+        """Create the Finances, Routes, Shop, and Fleet toggle buttons top-right."""
         btn_w, btn_h = 80, 30
         self._finances_btn = pygame_gui.elements.UIButton(
             relative_rect=pygame.Rect(screen_w - btn_w * 4 - 32, 8, btn_w, btn_h),
@@ -93,6 +97,7 @@ class PlayState(State):
         )
 
     def _on_window_resize(self, width: int, height: int) -> None:
+        """Rebuild top-right buttons and resize panels after a window size change."""
         for btn in (self._finances_btn, self._routes_btn, self._shop_btn, self._fleet_btn):
             if btn is not None:
                 btn.kill()
@@ -344,6 +349,7 @@ class PlayState(State):
             self._finances_snapshot = None
 
     def _finances_panel_state(self) -> tuple:
+        """Return a tuple snapshot of all financial figures used to detect panel changes."""
         game_state = self.game._game_state
         return (
             getattr(game_state, "player_capital", 0),
@@ -487,6 +493,7 @@ class PlayState(State):
         self._drag_tiles = tiles
 
     def _can_start_camera_drag(self, pos: tuple[int, int]) -> bool:
+        """Return True if pos is over an unoccupied area where drag-panning is allowed."""
         if self.game._window._ui_manager.get_hovering_any_element():
             return False
 
@@ -498,16 +505,19 @@ class PlayState(State):
         return not self._point_in_toolbar(pos)
 
     def _point_in_toolbar(self, pos: tuple[int, int]) -> bool:
+        """Return True if pos is inside the bottom toolbar strip."""
         _, screen_h = self.game._window._screen.get_size()
         return pos[1] >= screen_h - self.game._window._bottom_panel_height
 
     def _start_camera_drag(self, button: int, pos: tuple[int, int]) -> None:
+        """Record the mouse button and initial position to begin a camera drag."""
         self._camera_drag_button = button
         self._camera_drag_origin = pos
         self._camera_drag_last_pos = pos
         self._camera_drag_moved = False
 
     def _update_camera_drag(self, pos: tuple[int, int]) -> None:
+        """Pan the camera by the delta from the last recorded drag position."""
         if self._camera_drag_last_pos is None:
             return
 
@@ -523,6 +533,7 @@ class PlayState(State):
         self.game._window._camera.move(-dx, -dy)
 
     def _stop_camera_drag(self) -> None:
+        """Clear all camera-drag state after the button is released."""
         self._camera_drag_button = None
         self._camera_drag_origin = None
         self._camera_drag_last_pos = None
@@ -533,6 +544,7 @@ class PlayState(State):
         pos: tuple[int, int],
         mode: GameMode,
     ) -> None:
+        """Apply a context-sensitive action (lower, confirm route) on right-click release."""
         tile_pos = self.game._window.screen_to_tile(pos)
         if tile_pos is None:
             return
@@ -582,6 +594,7 @@ class PlayState(State):
         cam_y: float,
         tile_size: int,
     ) -> None:
+        """Blit a green (valid) or red (invalid) placement preview over the tile."""
         sx = int(tile_x * tile_size - cam_x)
         sy = int(tile_y * tile_size - cam_y)
         tile = self.game._map.get_tile(tile_x, tile_y)
@@ -597,6 +610,7 @@ class PlayState(State):
         tile_size: int,
         is_valid: bool,
     ) -> pygame.Surface:
+        """Return a cached preview surface for the given tile_size and validity."""
         if is_valid in self._build_preview_cache:
             return self._build_preview_cache[is_valid]
 
@@ -753,6 +767,7 @@ class PlayState(State):
             self._fleet_dirty = True
 
     def _route_panel_state(self) -> tuple[tuple[int, int, int], ...]:
+        """Return a tuple snapshot of (id, stop_count, vehicle_count) for all routes."""
         return tuple(
             (
                 route.id,
@@ -763,6 +778,7 @@ class PlayState(State):
         )
 
     def _begin_route_edit(self, route) -> None:
+        """Switch to ROUTE_BUILD mode pre-loaded with route's existing stops."""
         if self._route_delete_dialog is not None:
             return
         if self._route_edit_target is route:
@@ -782,6 +798,7 @@ class PlayState(State):
         )
 
     def _finish_route_edit(self) -> None:
+        """Clear route-edit state and restore the mode that was active before editing."""
         previous_mode = self._route_edit_previous_mode
         self._route_edit_target = None
         self._route_edit_previous_mode = None
@@ -792,12 +809,14 @@ class PlayState(State):
         )
 
     def _cancel_route_edit(self) -> None:
+        """Discard route-edit changes and show a cancellation feedback label."""
         route = self._route_edit_target
         self._finish_route_edit()
         if route is not None:
             self.game._window.show_feedback_label(f"Route #{route.id} edit cancelled")
 
     def _show_route_delete_confirmation(self, route) -> None:
+        """Open a confirmation dialog before permanently deleting a route."""
         if self._route_edit_target is not None:
             self.game._window.show_feedback_label("Finish the current route edit first")
             return
@@ -816,6 +835,7 @@ class PlayState(State):
         )
 
     def _confirm_route_delete(self) -> None:
+        """Delete the pending route and mark fleet/route panels as dirty."""
         route = self._pending_route_delete
         self._clear_route_delete_confirmation()
         if route is None:
@@ -827,16 +847,19 @@ class PlayState(State):
         self.game._window.show_feedback_label(f"Route #{route.id} deleted")
 
     def _dismiss_route_delete_confirmation(self) -> None:
+        """Kill the delete-route dialog without deleting anything."""
         if self._route_delete_dialog is None:
             return
         self._route_delete_dialog.kill()
         self._clear_route_delete_confirmation()
 
     def _clear_route_delete_confirmation(self) -> None:
+        """Reset dialog and pending-delete references after the dialog closes."""
         self._route_delete_dialog = None
         self._pending_route_delete = None
 
     def _route_dialog_rect(self) -> pygame.Rect:
+        """Return a centred Rect for the route-delete confirmation dialog."""
         width, height = self.game._window._screen.get_size()
         dialog_width = min(420, max(320, width - 80))
         dialog_height = 220
@@ -939,6 +962,7 @@ class PlayState(State):
             pygame.draw.lines(screen, (100, 255, 150), False, points, 2)
 
     def _render_floating_texts(self, screen: pygame.Surface) -> None:
+        """Blit all active floating income/event text effects onto the screen."""
         ts = MapRenderer.TILE_SIZE
         cam_x, cam_y = self.game._window._camera.get_offset()
         for ft in self._floating_texts:
@@ -990,6 +1014,7 @@ class PlayState(State):
         self._inspect_panel.show_tile(tile, screen_pos, screen_size)
 
     def _demolish_mode(self,tile_pos):
+        """Demolish the stop or road at tile_pos and show result feedback."""
         tx, ty = tile_pos
         tile = self.game._map.get_tile(tx, ty)
         if tile is None:

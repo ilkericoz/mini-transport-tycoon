@@ -15,6 +15,7 @@ class RoutePanel:
     PADDING = 8
 
     def __init__(self, manager: pygame_gui.UIManager, screen_size: tuple[int, int]) -> None:
+        """Store the UI manager and screen size; panel starts hidden."""
         self._manager = manager
         self._visible = False
         self._panel = None
@@ -24,18 +25,22 @@ class RoutePanel:
 
     @property
     def visible(self) -> bool:
+        """True when the route panel is currently shown."""
         return self._visible
 
     def toggle(self) -> None:
+        """Show if hidden; hide if visible."""
         if self._visible:
             self.hide()
         else:
             self.show()
 
     def show(self) -> None:
+        """Mark panel as visible (call rebuild to populate it)."""
         self._visible = True
 
     def hide(self) -> None:
+        """Hide and destroy all panel widgets and row data."""
         self._visible = False
         if self._panel:
             self._panel.kill()
@@ -106,6 +111,7 @@ class RoutePanel:
             y_offset += self.ROW_HEIGHT + self.PADDING
 
     def _build_route_row(self, game_state, route, y_offset: int) -> dict:
+        """Build the label, modify, and delete button widgets for one route row."""
         vehicle_count = game_state.get_route_vehicle_count(route)
         label = pygame_gui.elements.UILabel(
             relative_rect=pygame.Rect(self.PADDING, y_offset, 232, 24),
@@ -140,6 +146,7 @@ class RoutePanel:
         }
 
     def handle_button(self, ui_element) -> tuple[str, object] | None:
+        """Return ('modify'|'delete', route) if ui_element belongs to this panel, else None."""
         for row in self._route_rows:
             route = row["route"]
             if row.get("modify_btn") == ui_element:

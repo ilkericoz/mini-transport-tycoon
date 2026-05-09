@@ -19,6 +19,7 @@ class Route:
     _next_id: int = 1
 
     def __init__(self, stops: list[Stop], game_map: Map | None = None, loop: bool = True) -> None:
+        """Assign a unique id, store stops, and compute BFS path segments if map is given."""
         self.id: int = Route._next_id
         Route._next_id += 1
 
@@ -67,11 +68,13 @@ class Route:
     # ── stop traversal (used by Vehicle.travel) ──────────────────
 
     def get_current_stop(self, index: int | None = None) -> Stop | None:
+        """Return the stop at the given (or current) route index."""
         if not self.stops:
             return None
         return self.stops[self._normalize_index(index)]
 
     def get_next_stop(self, index: int | None = None) -> Stop | None:
+        """Return the stop after the given (or current) index, wrapping for loop routes."""
         if len(self.stops) < 2:
             return None
         current_index = self._normalize_index(index)
@@ -80,9 +83,11 @@ class Route:
         return self.stops[0] if self.loop else None
 
     def advance(self) -> None:
+        """Move the route's current index forward by one stop."""
         self.current_index = self.advance_index(self.current_index)
 
     def advance_index(self, index: int) -> int:
+        """Return the next index after the given one, wrapping if looping."""
         if not self.stops:
             return 0
         current_index = self._normalize_index(index)
@@ -103,10 +108,12 @@ class Route:
 
     @property
     def path_segments(self) -> list[list[tuple[int, int]]]:
+        """Per-leg road-tile waypoint lists (one list per stop-to-stop leg)."""
         return self._path_segments
 
     @property
     def full_path(self) -> list[tuple[int, int]]:
+        """Concatenated road-tile waypoints for the entire route."""
         return self._full_path
 
     @property
@@ -117,11 +124,13 @@ class Route:
         return all(len(seg) > 0 for seg in self._path_segments)
 
     def add_stop(self, stop: Stop, game_map: Map) -> None:
+        """Append a stop to the route and rebuild road paths."""
         self.stops.append(stop)
         if len(self.stops) >= 2:
             self._build_paths(game_map)
 
     def remove_stop(self, index: int, game_map: Map) -> None:
+        """Remove the stop at the given index and rebuild road paths."""
         if 0 <= index < len(self.stops):
             self.stops.pop(index)
             if len(self.stops) >= 2:
@@ -132,6 +141,7 @@ class Route:
                 self.current_index = 0
 
     def replace_stops(self, stops: list[Stop], game_map: Map | None) -> None:
+        """Replace the entire stop list and rebuild road paths."""
         self.stops = list(stops)
         self._game_map = game_map
         if not self.stops:
@@ -183,6 +193,7 @@ class Route:
         return False
 
     def __repr__(self) -> str:
+        """Return a debug string with route id, stop positions, and validity."""
         stop_names = [f"({s.x},{s.y})" for s in self.stops]
         return f"Route(id={self.id}, stops={stop_names}, valid={self.is_valid})"
 

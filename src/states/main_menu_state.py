@@ -7,7 +7,10 @@ SAVE_DIR = "saves"
 
 
 class MainMenuState(State):
+    """The main menu with New Game, Play Demo, Load Game, and Exit buttons."""
+
     def __init__(self, game, screen_size: tuple[int, int] = (1024, 768)):
+        """Build the main-menu UI and load the background image."""
         super().__init__(game)
         self.screen_size = screen_size
         self.manager = pygame_gui.UIManager(screen_size, 'game/assets/theme.json')
@@ -18,6 +21,7 @@ class MainMenuState(State):
         self._bg_size = (0, 0)
 
     def handle_event(self, event) -> None:
+        """Dispatch button presses to new-game, demo, load, or exit actions."""
         self.manager.process_events(event)
 
         if event.type == pygame_gui.UI_BUTTON_PRESSED:
@@ -32,6 +36,7 @@ class MainMenuState(State):
                 exit()
 
     def _play_demo(self) -> None:
+        """Launch the pre-built demo scenario and switch to PlayState."""
         from src.infra.demo_scenario import build_demo_scenario
         ok, msg = build_demo_scenario(self.game)
         play = PlayState(self.game)
@@ -39,13 +44,16 @@ class MainMenuState(State):
         self.game._window.show_feedback_label(msg, 5.0)
 
     def _load_game(self) -> None:
+        """Switch to LoadGameState so the player can pick a save file."""
         from src.states.load_game_state import LoadGameState
         self.game.change_state(LoadGameState(self.game))
 
     def update(self, dt) -> None:
+        """Tick the UI manager."""
         self.manager.update(dt)
 
     def render(self, screen) -> None:
+        """Draw the background image, title text, and menu buttons."""
         current_size = screen.get_size()
 
         if self._bg_scaled is None or current_size != self._bg_size:
@@ -60,6 +68,7 @@ class MainMenuState(State):
         self.manager.draw_ui(screen)
 
     def create_buttons(self) -> None:
+        """Create and return the four main-menu buttons centred on screen."""
         center_screen = (self.screen_size[0]//2,self.screen_size[1]//2)
         button_width = 200
         button_height = 50
@@ -80,6 +89,7 @@ class MainMenuState(State):
         return buttons
 
     def _update_layout(self, screen) -> None:
+        """Reposition buttons when the window is resized."""
         width, height = screen.get_size()
 
         if (width, height) != self.screen_size:

@@ -15,12 +15,15 @@ NO_SAVES_MESSAGE = "No saves found"
 
 @dataclass(frozen=True)
 class SaveSlot:
+    """Metadata for a single save file (name, path, and last-modified timestamp)."""
+
     name: str
     path: Path
     modified_at: datetime
 
 
 def list_save_slots(save_dir: str = SAVE_DIR) -> list[SaveSlot]:
+    """Return all save slots in save_dir sorted by last-modified (newest first)."""
     directory = Path(save_dir)
     if not directory.exists():
         return []
@@ -45,16 +48,19 @@ def list_save_slots(save_dir: str = SAVE_DIR) -> list[SaveSlot]:
 
 
 def format_save_slot_label(save_slot: SaveSlot) -> str:
+    """Return a human-readable label for the save slot including its timestamp."""
     timestamp = save_slot.modified_at.strftime("%Y-%m-%d %H:%M:%S")
     return f"{save_slot.name} | {timestamp}"
 
 
 def sanitize_save_name(save_name: str) -> str:
+    """Strip filesystem-unsafe characters and collapse whitespace in a save name."""
     cleaned_name = re.sub(r'[\\/:*?"<>|]+', " ", save_name).strip()
     return re.sub(r"\s+", " ", cleaned_name)
 
 
 def build_save_path(save_name: str, save_dir: str = SAVE_DIR) -> Path:
+    """Return the full Path for a save file given its display name."""
     cleaned_name = sanitize_save_name(save_name)
     if not cleaned_name:
         raise ValueError("Save name cannot be empty.")
@@ -62,6 +68,7 @@ def build_save_path(save_name: str, save_dir: str = SAVE_DIR) -> Path:
 
 
 def find_save_slot_by_name(save_name: str, save_slots: list[SaveSlot]) -> SaveSlot | None:
+    """Look up a save slot by name (case-insensitive); return None if not found."""
     cleaned_name = sanitize_save_name(save_name)
     if not cleaned_name:
         return None

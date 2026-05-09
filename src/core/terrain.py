@@ -25,6 +25,7 @@ class Terrain:
     MAX_BUILD_DIFF = 1
 
     def __init__(self, game_map: Map) -> None:
+        """Store map reference for terrain height queries."""
         self._map = game_map
 
     def get_height(self, x: int, y: int) -> float:

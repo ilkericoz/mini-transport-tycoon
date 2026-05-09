@@ -41,9 +41,11 @@ class CityData:
     }
 
     def __post_init__(self) -> None:
+        """Generate the initial cross-road pattern after dataclass field initialisation."""
         self._road_positions = self._generate_cross_roads()
 
     def _generate_cross_roads(self) -> set[tuple[int, int]]:
+        """Return tile positions for a '+' shaped road through the centre of this city."""
         road_positions: set[tuple[int, int]] = set()
         mid_row = self.rows // 2
         mid_col = self.cols // 2
@@ -56,6 +58,7 @@ class CityData:
         return road_positions
 
     def get_tiles(self) -> list[tuple[int, int]]:
+        """Return all (x, y) grid positions occupied by this city, including expansions."""
         tiles = {
             (self.x + col, self.y + row)
             for row in range(self.rows)
@@ -65,15 +68,18 @@ class CityData:
         return sorted(tiles, key=lambda pos: (pos[1], pos[0]))
 
     def contains_tile(self, x: int, y: int) -> bool:
+        """Return True if (x, y) is within this city's core grid or its expanded tiles."""
         if self.x <= x < self.x + self.cols and self.y <= y < self.y + self.rows:
             return True
         return (x, y) in self._expanded_tiles
 
     def is_road(self, x: int, y: int) -> bool:
+        """Return True if (x, y) is one of this city's internal road tiles."""
         return (x, y) in self._road_positions
 
     @property
     def waiting_passengers(self) -> float:
+        """Passengers currently waiting at this city for transport."""
         return self._waiting_passengers
 
     def generate_passengers(self) -> float:
@@ -83,6 +89,7 @@ class CityData:
         return min(self.population / 100.0 * self.PASSENGER_RATE, self.MAX_PASSENGERS)
 
     def generate_passenger_demand(self, ratio: float = 0.1):
+        """Add waiting passengers proportional to population and return the entity."""
         from src.core.entities import Passenger
 
         amount = max(0.0, self.population * ratio)
@@ -90,6 +97,7 @@ class CityData:
         return Passenger(amount)
 
     def take_waiting_passengers(self, amount: float):
+        """Remove up to amount waiting passengers and return a Passenger entity."""
         from src.core.entities import Passenger
 
         taken = min(max(amount, 0), self._waiting_passengers)
@@ -99,6 +107,7 @@ class CityData:
         return Passenger(taken)
 
     def update(self, supply_factor: float = 1.0) -> None:
+        """Advance population growth and demand regeneration for one production tick."""
         growth = self.population * self.GROWTH_RATE * max(supply_factor, 0.0)
         self.population = min(self.population + growth, self.MAX_POPULATION)
 
@@ -109,15 +118,18 @@ class CityData:
             self._demand_regen_accumulator -= whole
 
     def record_delivery(self, amount: float) -> None:
+        """Record a cargo delivery, contributing to the next growth cycle."""
         if amount > 0:
             self._recent_traffic += amount / self.TRAFFIC_NORMALIZATION
 
     def consume_growth_traffic(self) -> float:
+        """Drain and return the accumulated delivery traffic score."""
         traffic = self._recent_traffic
         self._recent_traffic = 0.0
         return traffic
 
     def apply_growth_cycle(self, game_map: Map | None = None, *, idle_traffic: float = 0.0) -> bool:
+        """Run one growth cycle; return True if the city expanded onto new tiles."""
         traffic_level = self.consume_growth_traffic()
         self.update(supply_factor=max(idle_traffic, traffic_level))
         if game_map is None or traffic_level <= 0:
@@ -135,6 +147,7 @@ class CityData:
         return expanded
 
     def grow(self, traffic_level: float = 1.0, game_map: Map | None = None) -> bool:
+        """Update population and attempt tile expansion; return True if expanded."""
         self.update(supply_factor=max(traffic_level, 0.0))
         if game_map is None or traffic_level <= 0:
             return False
@@ -154,6 +167,7 @@ class CityData:
         return False
 
     def expand(self, game_map: Map) -> bool:
+        """Try to expand onto one adjacent tile; return True if a tile was claimed."""
         if self._last_new_road is not None:
             import random
 
@@ -232,6 +246,7 @@ class CityData:
         return False
 
     def receive_cargo(self, entity) -> None:
+        """Process an incoming cargo delivery: update demand and population."""
         amount = getattr(entity, "amount", 0.0)
         population_rate = self.DELIVERY_POPULATION_RATES.get(type(entity))
         if amount <= 0 or population_rate is None:
@@ -267,6 +282,7 @@ class FacilityData:
     }
 
     def get_tiles(self) -> list[tuple[int, int]]:
+        """Return all (x, y) positions covered by this facility's footprint."""
         return [
             (self.x + col, self.y + row)
             for row in range(self.rows)
@@ -274,15 +290,19 @@ class FacilityData:
         ]
 
     def contains_tile(self, x: int, y: int) -> bool:
+        """Return True if (x, y) is within this facility's bounding box."""
         return self.x <= x < self.x + self.cols and self.y <= y < self.y + self.rows
 
     def produces(self) -> dict[str, float]:
+        """Return output cargo types and amounts per production tick."""
         return dict(self._PRODUCTION.get(self.facility_type, {}))
 
     def consumes(self) -> dict[str, float]:
+        """Return input cargo types and amounts consumed per production tick."""
         return dict(self._CONSUMES.get(self.facility_type, {}))
 
     def can_produce(self) -> bool:
+        """Return True if the facility has sufficient inputs and output capacity."""
         outputs = self.produces()
         if not outputs:
             return False
@@ -310,9 +330,11 @@ class FacilityData:
         return True
 
     def output_stockpile(self) -> float:
+        """Return total stored output cargo waiting to be picked up."""
         return sum(self.storage.get(cargo_type, 0.0) for cargo_type in self.produces())
 
     def take_output_cargo(self, cargo_type: str, amount: float) -> float:
+        """Remove up to amount of cargo_type from output storage; return amount taken."""
         if cargo_type not in self.produces() or amount <= 0:
             return 0.0
 
@@ -322,6 +344,7 @@ class FacilityData:
         return taken
 
     def receive_cargo(self, entity) -> None:
+        """Accept delivered input cargo into storage (up to MAX_STORAGE)."""
         from src.core.stop import CARGO_CLASS_TO_KEY
 
         cargo_type = CARGO_CLASS_TO_KEY.get(type(entity))
@@ -334,9 +357,11 @@ class FacilityData:
         self.storage[cargo_type] = min(self.MAX_STORAGE, current + amount)
 
     def trigger_completion_pulse(self) -> None:
+        """Start the visual production-complete animation."""
         self.pulse_timer = self.PULSE_DURATION
 
     def tick_visual_feedback(self, delta_time: float) -> None:
+        """Advance the production-pulse animation timer."""
         if delta_time <= 0 or self.pulse_timer <= 0:
             return
         self.pulse_timer = max(0.0, self.pulse_timer - delta_time)
@@ -350,6 +375,7 @@ class Map:
     """
 
     def __init__(self, width: int = 64, height: int = 64) -> None:
+        """Initialise an empty grid; call generate() to populate tiles and entities."""
         self._width = width
         self._height = height
         self._tiles: list[list[Tile]] = []
@@ -360,22 +386,27 @@ class Map:
 
     @property
     def width(self) -> int:
+        """Number of tile columns in the map grid."""
         return self._width
 
     @property
     def height(self) -> int:
+        """Number of tile rows in the map grid."""
         return self._height
 
     @property
     def tiles(self) -> list[list[Tile]]:
+        """2D list of all Tile objects (row-major: tiles[y][x])."""
         return self._tiles
 
     @property
     def cities(self) -> list[CityData]:
+        """All city objects placed on this map."""
         return self._cities
 
     @property
     def facilities(self) -> list[FacilityData]:
+        """All facility objects placed on this map."""
         return self._facilities
 
     # ── Public methods ──────────────────────────────────────────
@@ -421,4 +452,5 @@ class Map:
             yield from row
 
     def __repr__(self) -> str:
+        """Return a concise map size string."""
         return f"Map({self._width}x{self._height}, {self._width * self._height} tiles)"

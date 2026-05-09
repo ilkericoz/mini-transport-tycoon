@@ -15,6 +15,7 @@ class FinancesPanel:
     LINE_HEIGHT = 24
 
     def __init__(self, manager: pygame_gui.UIManager, screen_size: tuple[int, int]) -> None:
+        """Store the UI manager and screen size; panel is hidden by default."""
         self._manager = manager
         self._visible = False
         self._panel = None
@@ -23,18 +24,22 @@ class FinancesPanel:
 
     @property
     def visible(self) -> bool:
+        """True when the finances panel is currently shown."""
         return self._visible
 
     def toggle(self) -> None:
+        """Show if hidden; hide if visible."""
         if self._visible:
             self.hide()
         else:
             self.show()
 
     def show(self) -> None:
+        """Mark the panel as visible (call rebuild to draw it)."""
         self._visible = True
 
     def hide(self) -> None:
+        """Hide and destroy all panel widgets."""
         self._visible = False
         if self._panel:
             self._panel.kill()

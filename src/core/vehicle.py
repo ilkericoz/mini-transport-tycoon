@@ -3,6 +3,8 @@ from src.core.route import Route
 from src.ui.sprite import Sprite
 
 class Vehicle():
+    """Base class for all vehicle types; handles movement, cargo, and route traversal."""
+
     HILL_SLOWDOWN_FACTOR = 0.15
     MIN_UPHILL_SPEED_FACTOR = 0.3
 
@@ -11,6 +13,7 @@ class Vehicle():
                  load=None
                  ,route : Route = None
                  ,maintenance_interval: int = 0, state: vs = vs.IN_GARAGE ):
+        """Initialise vehicle stats, sprite, assigned route, and starting state."""
         self._cargo = load
         self._speed = speed
         self._cargo_type = cargo_type
@@ -35,6 +38,7 @@ class Vehicle():
         self._route_index = 0
 
     def travel(self, game_speed=1) -> bool:
+        """Advance the vehicle along its route; return True if it arrived at a stop."""
         self._just_arrived = False
         if self._state == vs.BROKEN:
             return False
@@ -193,6 +197,7 @@ class Vehicle():
         return max(cls.MIN_UPHILL_SPEED_FACTOR, 1.0 - height_diff * cls.HILL_SLOWDOWN_FACTOR)
 
     def get_slope_factor(self, target_position: tuple[float, float] | None = None) -> float:
+        """Return the uphill speed multiplier (≤1.0) for the vehicle's next movement step."""
         route = getattr(self, "_route", None)
         if route is None or not getattr(route, "stops", None):
             return 1.0
@@ -202,6 +207,7 @@ class Vehicle():
         return self.slope_factor_for_step(route_map, self._current_position, target_position)
 
     def load(self, new_load) -> None:
+        """Load cargo onto the vehicle, raising TypeError for wrong cargo type."""
         if self._cargo is not None:
             return
         if not isinstance(new_load, self._cargo_type):
@@ -209,12 +215,14 @@ class Vehicle():
         self._cargo = new_load
         self._delivery_distance = 0.0
     
-    def unload(self):# -> Entity
+    def unload(self):  # -> Entity
+        """Unload and return the current cargo, leaving the vehicle empty."""
         load = self._cargo
         self._cargo=None
         return load
     
-    def can_travel(self,needed) -> bool:
+    def can_travel(self, needed) -> bool:
+        """Return True if the vehicle is operational and has enough fuel for the given distance."""
         if self._state == vs.BROKEN:
             return False
         return self._check_gasoline(needed)

@@ -20,6 +20,8 @@ from src.states.state import State
 
 
 class PauseState(State):
+    """Pause overlay with resume, save, quit-to-menu, and exit controls."""
+
     def __init__(
         self,
         game,
@@ -27,6 +29,7 @@ class PauseState(State):
         screen_size: tuple[int, int] = (1024, 768),
         save_dir: str = SAVE_DIR,
     ):
+        """Initialise the pause menu, storing a reference to the active PlayState."""
         super().__init__(game)
         self._play_state = play_state
         self.screen_size = screen_size
@@ -50,6 +53,7 @@ class PauseState(State):
         self._create_ui()
 
     def _create_ui(self) -> None:
+        """Build the four pause-menu buttons centred on screen."""
         cx = self.screen_size[0] // 2
         cy = self.screen_size[1] // 2
         btn_w, btn_h = 200, 50
@@ -68,6 +72,7 @@ class PauseState(State):
         self._btn_resume, self._btn_save, self._btn_quit, self._btn_exit = buttons
 
     def handle_event(self, event) -> None:
+        """Route events to confirmation dialog, save-menu, or main buttons."""
         self.manager.process_events(event)
 
         if (
@@ -117,9 +122,11 @@ class PauseState(State):
                 self._exit_to_desktop()
 
     def update(self, dt) -> None:
+        """Tick the UI manager."""
         self.manager.update(dt)
 
     def render(self, screen) -> None:
+        """Render the underlying play scene, a dim overlay, and the pause UI."""
         self._play_state.render(screen)
 
         overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
@@ -144,6 +151,7 @@ class PauseState(State):
         self.manager.draw_ui(screen)
 
     def _draw_save_menu_panel(self, screen) -> None:
+        """Draw the semi-transparent save-menu panel background and title."""
         panel_rect = self._save_panel_rect(screen)
         panel_surface = pygame.Surface(panel_rect.size, pygame.SRCALPHA)
         panel_surface.fill((24, 24, 24, 240))
@@ -155,6 +163,7 @@ class PauseState(State):
         screen.blit(title, title.get_rect(center=(panel_rect.centerx, panel_rect.top + 28)))
 
     def _update_layout(self, screen) -> None:
+        """Reposition buttons and save-menu widgets to the current window size."""
         w, h = screen.get_size()
 
         if (w, h) != self.screen_size:
@@ -174,6 +183,7 @@ class PauseState(State):
             self._update_save_menu_layout(screen)
 
     def _update_save_menu_layout(self, screen) -> None:
+        """Position the save-menu widgets inside their panel frame."""
         if self._save_slot_list is None or self._save_name_entry is None:
             return
 
@@ -199,10 +209,12 @@ class PauseState(State):
         )
 
     def _resume(self) -> None:
+        """Unpause the game and return to PlayState."""
         self.game._game_state.run()
         self.game.change_state(self._play_state)
 
     def _open_save_menu(self) -> None:
+        """Hide the main pause buttons and show the save-slot panel."""
         if self._save_menu_active:
             return
 
@@ -249,6 +261,7 @@ class PauseState(State):
         self._update_save_action_buttons()
 
     def _close_save_menu(self) -> None:
+        """Destroy all save-menu widgets and restore the main pause buttons."""
         if not self._save_menu_active:
             return
 
@@ -278,6 +291,7 @@ class PauseState(State):
                 btn.show()
 
     def _handle_save_menu_button(self, ui_element) -> None:
+        """Route a button press inside the save-menu sub-view."""
         if ui_element == self._btn_create_save:
             self._create_save()
         elif ui_element == self._btn_overwrite_save:
@@ -288,6 +302,7 @@ class PauseState(State):
             self._close_save_menu()
 
     def _handle_save_slot_selection(self) -> None:
+        """Update the name entry and action-button states when a slot is selected."""
         if self._save_slot_list is None:
             return
 
@@ -303,6 +318,7 @@ class PauseState(State):
         self._update_save_action_buttons()
 
     def _update_save_action_buttons(self) -> None:
+        """Enable or disable overwrite/delete buttons based on the current selection."""
         if self._btn_overwrite_save is None or self._btn_delete_save is None:
             return
 
@@ -316,6 +332,7 @@ class PauseState(State):
         self._btn_delete_save.enable()
 
     def _refresh_save_slots(self) -> None:
+        """Reload save files from disk and repopulate the slot list widget."""
         if self._save_slot_list is None:
             return
 
@@ -330,6 +347,7 @@ class PauseState(State):
         self._selected_save_label = None
 
     def _create_save(self) -> None:
+        """Save to a new slot, prompting for confirmation if the name already exists."""
         save_name = ""
         if self._save_name_entry is not None:
             save_name = self._save_name_entry.get_text()
@@ -357,6 +375,7 @@ class PauseState(State):
         self._save_to_path(save_path)
 
     def _confirm_overwrite_selected_save(self) -> None:
+        """Ask for confirmation before overwriting the currently selected slot."""
         selected_slot = self._get_selected_save_slot()
         if selected_slot is None:
             self.game._window.show_feedback_label("Select a save to overwrite.", 2.0)
@@ -372,6 +391,7 @@ class PauseState(State):
         )
 
     def _confirm_delete_selected_save(self) -> None:
+        """Ask for confirmation before deleting the currently selected slot."""
         selected_slot = self._get_selected_save_slot()
         if selected_slot is None:
             self.game._window.show_feedback_label("Select a save to delete.", 2.0)
@@ -385,6 +405,7 @@ class PauseState(State):
         )
 
     def _save_to_path(self, save_path: Path) -> None:
+        """Persist game state to save_path and refresh the slot list."""
         self.game._game_state.save_game_state(str(save_path))
         self.game.current_save_path = str(save_path)
         self.game._window.show_feedback_label("Game saved!", 2.0)
@@ -394,6 +415,7 @@ class PauseState(State):
         self._update_save_action_buttons()
 
     def _delete_save(self, save_path: Path) -> None:
+        """Delete the file at save_path, clear the name entry, and refresh the list."""
         if save_path.exists():
             save_path.unlink()
 
@@ -407,11 +429,13 @@ class PauseState(State):
         self._update_save_action_buttons()
 
     def _get_selected_save_slot(self) -> SaveSlot | None:
+        """Return the SaveSlot for the currently highlighted list item, or None."""
         if self._selected_save_label is None:
             return None
         return self._save_slots_by_label.get(self._selected_save_label)
 
     def _quit_to_menu(self) -> None:
+        """Prompt if unsaved progress exists, then reset to the main menu."""
         if self._has_unsaved_progress():
             self._show_confirmation(
                 action="quit_to_menu",
@@ -426,6 +450,7 @@ class PauseState(State):
         self.game.reset()
 
     def _exit_to_desktop(self) -> None:
+        """Show a confirmation dialog before closing the application."""
         has_unsaved_progress = self._has_unsaved_progress()
         description = "Exit to desktop and close the game?"
         if has_unsaved_progress:
@@ -447,6 +472,7 @@ class PauseState(State):
         description: str,
         action_label: str,
     ) -> None:
+        """Display a confirmation dialog and store the pending action."""
         if self._confirm_dialog is not None:
             return
         self._pending_action = action
@@ -459,6 +485,7 @@ class PauseState(State):
         )
 
     def _dialog_rect(self) -> pygame.Rect:
+        """Return a centred Rect for the confirmation dialog."""
         width, height = self.game._window._screen.get_size()
         dialog_width = min(420, max(320, width - 80))
         dialog_height = 220
@@ -470,6 +497,7 @@ class PauseState(State):
         )
 
     def _save_panel_rect(self, screen) -> pygame.Rect:
+        """Return the Rect for the save-menu panel, centred on screen."""
         width, height = screen.get_size()
         panel_width = 500
         panel_height = 400
@@ -481,6 +509,7 @@ class PauseState(State):
         )
 
     def _handle_confirmed_action(self) -> None:
+        """Execute the pending action after the user confirms the dialog."""
         action = self._pending_action
         self._clear_confirmation()
         if action == "quit_to_menu":
@@ -495,16 +524,19 @@ class PauseState(State):
                 self._delete_save(Path(action_path))
 
     def _dismiss_confirmation(self) -> None:
+        """Kill the confirmation dialog without taking action."""
         if self._confirm_dialog is None:
             return
         self._confirm_dialog.kill()
         self._clear_confirmation()
 
     def _clear_confirmation(self) -> None:
+        """Reset dialog and pending-action references after a dialog closes."""
         self._confirm_dialog = None
         self._pending_action = None
 
     def _has_unsaved_progress(self) -> bool:
+        """Return True when in-memory game state differs from the last save."""
         current_save_path = getattr(self.game, "current_save_path", None)
         if not current_save_path or not os.path.exists(current_save_path):
             return True

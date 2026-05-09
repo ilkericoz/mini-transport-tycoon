@@ -1,6 +1,8 @@
 from enum import Enum, auto
 
 class GameMode(Enum):
+    """Active build/interaction mode shown in the bottom toolbar."""
+
     NORMAL = auto()
     ROAD_BUILD = auto()
     TERRAFORM = auto()
@@ -11,6 +13,7 @@ class GameMode(Enum):
 
     @property
     def label(self) -> str:
+        """Short display name used on the toolbar button."""
         return {
             GameMode.NORMAL: "Select",
             GameMode.ROAD_BUILD: "Roads",
