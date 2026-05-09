@@ -111,80 +111,99 @@ class GameState:
 
     @property
     def game_map(self) -> Map:
+        """The current game map (alias for map)."""
         return self._map
 
     @property
     def map(self) -> Map:
+        """The current game map."""
         return self._map
 
     @property
     def terrain(self) -> Terrain:
+        """Terrain helper used for terraform operations."""
         return self._terrain
 
     @property
     def player_capital(self) -> int:
+        """Current player funds in dollars."""
         return self._player_capital
 
     @property
     def road_construction_cost(self) -> int:
+        """Cost in dollars to place one road tile."""
         return self._road_construction_cost
 
     @property
     def terraform_raise_cost(self) -> int:
+        """Cost in dollars to raise one tile's elevation."""
         return self._terraform_raise_cost
 
     @property
     def terraform_lower_cost(self) -> int:
+        """Cost in dollars to lower one tile's elevation."""
         return self._terraform_lower_cost
 
     @property
     def owned_vehicles(self) -> list[Any]:
+        """All vehicles the player currently owns."""
         return self._owned_vehicles
 
     @property
     def built_roads(self) -> list[Any]:
+        """List of (x, y) grid positions where roads have been built."""
         return self._built_roads
 
     @property
     def demands(self) -> list[Any]:
+        """Active supply/demand objects driving cargo production."""
         return self._demands
 
     @property
     def routes(self) -> list[Route]:
+        """All player-created routes."""
         return self._routes
 
     @property
     def stops(self) -> list[Stop]:
+        """All stop objects currently on the map."""
         return self._stops
 
     @property
     def running(self) -> bool:
+        """True when the simulation is unpaused and advancing."""
         return self._running
 
     @property
     def speed(self) -> SpeedType:
+        """Current simulation speed setting."""
         return self._speed
 
     @property
     def is_over(self) -> bool:
+        """True when the game-over condition has been triggered."""
         return self._is_over
 
     @property
     def elapsed_game_time(self) -> float:
+        """Total in-game seconds elapsed since the session started."""
         return self._elapsed_game_time
 
     @property
     def tick_count(self) -> int:
+        """Total number of simulation ticks executed."""
         return self._tick_count
 
     @property
     def active_route_count(self) -> int:
+        """Number of routes that have at least one vehicle assigned."""
         return sum(
             1 for route in self._routes if self.get_route_vehicle_count(route) > 0
         )
 
     @property
     def formatted_game_time(self) -> str:
+        """In-game clock string in 'Day N  HH:MM' format."""
         total_minutes = max(
             0,
             int(self._elapsed_game_time * self.CLOCK_MINUTES_PER_SECOND),
@@ -429,12 +448,14 @@ class GameState:
         return False
 
     def update_visual_feedback(self, delta_time: float) -> None:
+        """Advance facility production-pulse animations by delta_time seconds."""
         if delta_time <= 0:
             return
         for facility in self._map.facilities:
             facility.tick_visual_feedback(delta_time)
 
     def get_facility_output_waiting(self, facility: FacilityData) -> float:
+        """Return total output cargo waiting at a facility and its nearby stops."""
         total = facility.output_stockpile()
         output_keys = tuple(facility.produces())
         if not output_keys:
@@ -447,6 +468,7 @@ class GameState:
 
     @property
     def production_cycle_progress(self) -> float:
+        """Fraction (0.0–1.0) of the way through the current production cycle."""
         if self.PRODUCTION_INTERVAL <= 0:
             return 0.0
         return min(
@@ -456,22 +478,27 @@ class GameState:
 
     @property
     def income_log(self) -> dict[str, float]:
+        """Cumulative income by category (e.g. 'delivery')."""
         return self._income_log
 
     @property
     def expense_log(self) -> dict[str, float]:
+        """Cumulative expenses by category (e.g. 'maintenance', 'construction')."""
         return self._expense_log
 
     @property
     def total_income(self) -> float:
+        """Total income earned this session."""
         return self._total_income
 
     @property
     def total_expenses(self) -> float:
+        """Total expenses incurred this session."""
         return self._total_expenses
 
     @property
     def recurring_vehicle_maintenance(self) -> float:
+        """Sum of maintenance costs for all owned vehicles per maintenance cycle."""
         return sum(
             getattr(vehicle, "_maintenance_cost", 0.0)
             for vehicle in self._owned_vehicles
@@ -479,6 +506,7 @@ class GameState:
 
     @property
     def vehicle_maintenance_interval(self) -> float:
+        """Game-time seconds between each maintenance cost deduction."""
         return self.VEHICLE_MAINTENANCE_INTERVAL
 
     def _record_expense(self, category: str, amount: float) -> None:
@@ -541,7 +569,8 @@ class GameState:
             return "Cannot lower here"
         return "success"
     
-    def is_road_used_in_route(self,x,y):
+    def is_road_used_in_route(self, x, y):
+        """Return (True, route) if the tile at (x,y) is part of a route path, else False."""
         for route in self._routes:
             if (x,y) in route._full_path:
                 return True, route
@@ -577,6 +606,7 @@ class GameState:
         return PlaceRoadResult.SUCCESS
     
     def place_stop(self, x: int, y: int) -> ActionStopResult:
+        """Place a stop at (x, y) and deduct its cost; return the result code."""
         can,ms = self._can_place_stop(x,y)
         if not can:
             return ms
@@ -593,6 +623,7 @@ class GameState:
         return ms
     
     def demolish_stop(self, x: int, y: int) -> ActionStopResult:
+        """Remove the stop at (x, y) if it is not part of a route."""
         can,ms = self.can_demolish_stop(x,y)
         if not can:
             return ms
@@ -731,6 +762,7 @@ class GameState:
         return route, "Route created"
 
     def get_route_vehicles(self, route: Route) -> list[Any]:
+        """Return all owned vehicles currently assigned to the given route."""
         return [
             vehicle
             for vehicle in self._owned_vehicles
@@ -738,6 +770,7 @@ class GameState:
         ]
 
     def get_route_vehicle_count(self, route: Route) -> int:
+        """Return the number of vehicles assigned to the given route."""
         return len(self.get_route_vehicles(route))
 
     def assign_vehicle_to_route(self, vehicle, route: Route) -> tuple[bool, str]:
@@ -822,6 +855,7 @@ class GameState:
             self._routes.remove(route)
 
     def get_route_by_id(self, route_id: int) -> Route | None:
+        """Return the route with the given id, or None if not found."""
         for route in self._routes:
             if route.id == route_id:
                 return route
@@ -892,6 +926,7 @@ class GameState:
 
         return best_match
     def consume_city_growth(self):
+        """Drain and return the list of cities that grew since the last call."""
         cities = self._pending_city_growth
         self._pending_city_growth = []
         return cities
@@ -1021,10 +1056,12 @@ class GameState:
 
     @property
     def is_low_funds(self) -> bool:
+        """Return True when player capital is below the low-funds warning threshold."""
         return self._player_capital < self.LOW_FUNDS_THRESHOLD
 
     @property
     def is_critical_funds(self) -> bool:
+        """Return True when player capital is critically low (near bankruptcy)."""
         return self._player_capital < self.CRITICAL_FUNDS_THRESHOLD
 
     def check_low_funds_warning(self) -> str | None:
@@ -1045,6 +1082,7 @@ class GameState:
             self._is_over = True
 
     def can_demolish_stop(self, x: int, y: int) -> tuple[bool, ActionStopResult]:
+        """Return (True, SUCCESS) if the stop at (x,y) can be demolished, else (False, reason)."""
         tile = self._map.get_tile(x,y)
         if tile is None:
             return False, ActionStopResult.NO_TILE
