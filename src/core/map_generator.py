@@ -107,6 +107,7 @@ class MapGenerator:
 
     @property
     def seed(self) -> int:
+        """The random seed used for this map generation."""
         return self._seed
 
     # ── Public ──────────────────────────────────────────────────
