@@ -295,60 +295,53 @@ class PlayState(State):
             self._drag_tiles = []
 
     def update(self, dt) -> None:
+        """Tick simulation, update floating texts, rebuild panels, and check win/loss."""
         self.game._window.handle_input()
         self.game._game_state.tick(dt)
         self.game._window.update(dt)
+        self._update_floating_texts(dt)
+        self._update_panels()
+        warning = self.game._game_state.check_low_funds_warning()
+        if warning:
+            self.game._window.show_feedback_label(warning, 3.0)
+        if self.game._game_state.is_over:
+            from src.states.game_over_state import GameOverState
+            self.game.change_state(GameOverState(self.game))
+        if self._inspect_panel.visible:
+            self._inspect_panel.update(self._selected_tile)
 
-        # Spawn floating texts for recent deliveries
+    def _update_floating_texts(self, dt) -> None:
+        """Spawn income floaters for new deliveries and prune expired ones."""
         for income, wx, wy in self.game._game_state.consume_recent_deliveries():
             self._floating_texts.append(FloatingText(f"+${income}", wx, wy))
             self._finances_dirty = True
-
-        # Update and prune floating texts
         for ft in self._floating_texts:
             ft.update(dt)
         self._floating_texts = [ft for ft in self._floating_texts if ft.alive]
 
-        # Rebuild fleet panel when visible and dirty
+    def _update_panels(self) -> None:
+        """Rebuild fleet, route, and finances panels when their data changes."""
         if self._fleet_panel.visible and self._fleet_dirty:
             self._fleet_panel.rebuild(
                 self.game._game_state.owned_vehicles,
                 self.game._game_state.routes,
             )
             self._fleet_dirty = False
-
         route_snapshot = self._route_panel_state()
         if self._route_panel.visible and route_snapshot != self._route_panel_snapshot:
             self._route_panel.rebuild(self.game._game_state)
             self._route_panel_snapshot = route_snapshot
         elif not self._route_panel.visible:
             self._route_panel_snapshot = None
-
-        # Rebuild finances panel when visible
         finances_snapshot = self._finances_panel_state()
-        if (
-            self._finances_panel.visible
-            and (
-                self._finances_dirty
-                or finances_snapshot != self._finances_snapshot
-            )
+        if self._finances_panel.visible and (
+            self._finances_dirty or finances_snapshot != self._finances_snapshot
         ):
             self._finances_panel.rebuild(self.game._game_state)
             self._finances_dirty = False
             self._finances_snapshot = finances_snapshot
         elif not self._finances_panel.visible:
             self._finances_snapshot = None
-
-        # One-time low funds warning popup
-        warning = self.game._game_state.check_low_funds_warning()
-        if warning:
-            self.game._window.show_feedback_label(warning, 3.0)
-
-        if self.game._game_state.is_over:
-            from src.states.game_over_state import GameOverState
-            self.game.change_state(GameOverState(self.game))
-        if self._inspect_panel.visible:
-            self._inspect_panel.update(self._selected_tile)
 
     def _finances_panel_state(self) -> tuple:
         game_state = self.game._game_state
