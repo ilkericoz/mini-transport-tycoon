@@ -24,6 +24,8 @@ class Terrain:
     # Maximum allowed height difference for building roads
     MAX_BUILD_DIFF = 1
 
+    MIN_HEIGHT = 0
+
     def __init__(self, game_map: Map) -> None:
         """Store map reference for terrain height queries."""
         self._map = game_map
@@ -48,21 +50,16 @@ class Terrain:
         return True
 
     def can_terraform_raise(self, tile: Tile) -> bool:
-        """Return True when the tile can be raised by one level."""
-        if not tile.is_empty():
-            return False
-
-        return self._validate_height_constraint(tile, tile.height + 1)
+        return self._can_terraform(tile, tile.height + 1)
 
     def can_terraform_lower(self, tile: Tile) -> bool:
-        """Return True when the tile can be lowered by one level."""
+        return self._can_terraform(tile, tile.height - 1)
+    
+    def _can_terraform(self, tile: Tile, new_height: float) -> bool:
         if not tile.is_empty():
             return False
-
-        new_height = tile.height - 1
-        if new_height < 0:
+        if new_height < self.MIN_HEIGHT:
             return False
-
         return self._validate_height_constraint(tile, new_height)
 
     def terraform_raise(self, tile: Tile) -> bool:

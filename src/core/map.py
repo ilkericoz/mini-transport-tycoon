@@ -3,6 +3,7 @@
 from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import ClassVar, Iterator
+import random
 
 from src.core.entities import Passenger, Rice, Steel
 from src.core.tile import Plain, Tile
@@ -39,6 +40,9 @@ class CityData:
         Steel: 0.1,
         Passenger: 0.05,
     }
+
+    CARDINAL_DIRECTIONS = [(-1, 0), (1, 0), (0, -1), (0, 1)]
+    MAX_ROAD_EXPANSIONS = 2
 
     def __post_init__(self) -> None:
         """Generate the initial cross-road pattern after dataclass field initialisation."""
@@ -168,82 +172,99 @@ class CityData:
 
     def expand(self, game_map: Map) -> bool:
         """Try to expand onto one adjacent tile; return True if a tile was claimed."""
-        if self._last_new_road is not None:
-            import random
+        if self._expand_from_recent_road(game_map):
+            return True
 
-            rx, ry = self._last_new_road
+        return self._expand_general(game_map)
 
-            directions = [(-1,0),(1,0),(0,-1),(0,1)]
-            random.shuffle(directions)
 
-            built_count = 0
-            max_builds = 2
 
-            for dx, dy in directions:
-                if built_count >= max_builds:
-                    break
+    def _expand_from_recent_road(self, game_map: Map) -> bool:
+        if self._last_new_road is None:
+            return False
 
-                bx, by = rx + dx, ry + dy
+        rx, ry = self._last_new_road
+        directions = list(self.CARDINAL_DIRECTIONS)
+        random.shuffle(directions)
 
-                if not game_map.in_bounds(bx, by):
-                    continue
+        built = 0
 
-                if self._is_blocked_by_other_location(game_map, bx, by):
-                    continue
+        for dx, dy in directions:
+            if built >= self.MAX_ROAD_EXPANSIONS:
+                break
 
-                tile = game_map.get_tile(bx, by)
-                if tile is None or tile.has_road:
-                    continue
+            x, y = rx + dx, ry + dy
 
-                if tile.occupant is not None and not isinstance(tile.occupant, Plain):
-                    continue
-
-                self._expanded_tiles.add((bx, by))
-                built_count += 1
-
-            self._last_new_road = None
-            return built_count > 0
-        
-        occupied_tiles = set(self.get_tiles())
-        candidates = set()
-        for x, y in occupied_tiles:
-            for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]:
-                candidate = (x + dx, y + dy)
-                if candidate not in occupied_tiles:
-                    candidates.add(candidate)
-
-        def _sort_key(position: tuple[int, int]) -> tuple[int, int, int]:
-            x, y = position
-            touches_road = any(
-                (x + dx, y + dy) in self._road_positions
-                for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]
-            )
-            return (0 if touches_road else 1, y, x)
-
-        for x, y in sorted(candidates, key=_sort_key):
-            if not game_map.in_bounds(x, y):
-                continue
-            if self._is_blocked_by_other_location(game_map, x, y):
-                continue
-
-            tile = game_map.get_tile(x, y)
-            if tile is None or tile.has_road:
-                continue
-
-            occupant = tile.occupant
-            if occupant is not None and not isinstance(occupant, Plain):
+            if not self._is_valid_expansion_tile(game_map, x, y):
                 continue
 
             self._expanded_tiles.add((x, y))
-            if any(
-                (x + dx, y + dy) in self._road_positions
-                for dx, dy in [(-1, 0), (1, 0), (0, -1), (0, 1)]
-            ):
+            built += 1
+
+        self._last_new_road = None
+        return built > 0
+    
+    def _expand_general(self, game_map: Map) -> bool:
+        candidates = self._get_expansion_candidates()
+
+        for x, y in sorted(candidates, key=self._expansion_priority):
+            if not self._is_valid_expansion_tile(game_map, x, y):
+                continue
+
+            self._expanded_tiles.add((x, y))
+
+            if self._touches_road(x, y):
                 self._road_positions.add((x, y))
                 self._last_new_road = (x, y)
+
             return True
 
         return False
+    
+    def _get_expansion_candidates(self) -> set[tuple[int, int]]:
+        occupied = set(self.get_tiles())
+        candidates = set()
+
+        for x, y in occupied:
+            for dx, dy in self.CARDINAL_DIRECTIONS:
+                pos = (x + dx, y + dy)
+                if pos not in occupied:
+                    candidates.add(pos)
+
+        return candidates
+    
+    def _is_valid_expansion_tile(self, game_map: Map, x: int, y: int) -> bool:
+        if not game_map.in_bounds(x, y):
+            return False
+
+        if self._is_blocked_by_other_location(game_map, x, y):
+            return False
+
+        tile = game_map.get_tile(x, y)
+        if tile is None or tile.has_road:
+            return False
+
+        occupant = tile.occupant
+        if occupant is not None and not isinstance(occupant, Plain):
+            return False
+
+        return True
+    
+    def _expansion_priority(self, pos: tuple[int, int]) -> tuple[int, int, int]:
+        x, y = pos
+        return (
+            0 if self._touches_road(x, y) else 1,
+            y,
+            x,
+        )
+
+
+    def _touches_road(self, x: int, y: int) -> bool:
+        return any(
+            (x + dx, y + dy) in self._road_positions
+            for dx, dy in self.CARDINAL_DIRECTIONS
+        )
+
 
     def receive_cargo(self, entity) -> None:
         """Process an incoming cargo delivery: update demand and population."""

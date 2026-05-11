@@ -91,6 +91,9 @@ class MapGenerator:
     LACUNARITY = 2.0    # frequency growth per octave
     SCALE = 24.0        # base sampling scale (higher = smoother)
 
+    CITY_SEED_OFFSET = 1
+    FACILITY_SEED_OFFSET = 2
+
     # Height levels (normalized 0–1 → integer levels)
     MAX_HEIGHT_LEVEL = 5
 
@@ -163,7 +166,7 @@ class MapGenerator:
         """Place cities on the map — at least NUM_CITIES, each CITY_SIZE×CITY_SIZE."""
         from src.core.map import CityData
 
-        rng = random.Random(self._seed + 1)
+        rng = random.Random(self._seed + self.CITY_SEED_OFFSET)
         placed: list[tuple[int, int, int, int]] = []  # (x, y, w, h) of all placed objects
         names = list(self._CITY_NAMES)
         rng.shuffle(names)
@@ -192,7 +195,7 @@ class MapGenerator:
         """Place facilities on the map — at least NUM_FACILITIES, each FACILITY_SIZE×FACILITY_SIZE."""
         from src.core.map import FacilityData
 
-        rng = random.Random(self._seed + 2)
+        rng = random.Random(self._seed + self.CITY_SEED_OFFSET)
         placed = self._placed_rects
 
         for i in range(self.NUM_FACILITIES):
