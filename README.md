@@ -96,6 +96,11 @@ python -m pytest tests/ -v
 **Sub-Tasks Total:** 3.5  
 **Overall Project Complexity:** **5.0**
 
-# Gameplay video
+# Screenshot
+https://szofttech.inf.elte.hu/software-technology-2026/group-08/geeks/-/wikis/uploads/7a67b56a0b462c8992b1342d611b2334/Screenshot_2026-05-12_120525.png
+
+https://szofttech.inf.elte.hu/software-technology-2026/group-08/geeks/-/wikis/uploads/a38cf42e633277adbba4ecdd5d2ee38e/image.png
+
+# Gameplay video|
 
 - https://youtu.be/LDtidGSBJIM
