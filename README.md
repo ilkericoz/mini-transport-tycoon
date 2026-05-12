@@ -102,6 +102,11 @@ python -m pytest tests/ -v
 
 ![Screenshot 2](https://szofttech.inf.elte.hu/software-technology-2026/group-08/geeks/-/wikis/uploads/a38cf42e633277adbba4ecdd5d2ee38e/image.png)
 
+![Screenshot 3](https://szofttech.inf.elte.hu/software-technology-2026/group-08/geeks/-/wikis/uploads/a977d678c31c162e9ea51e9e7756de6b/image.png)
+
+
+![Screenshot 4](https://szofttech.inf.elte.hu/software-technology-2026/group-08/geeks/-/wikis/uploads/3e1fb4393d07a876eef68e75d2f90c50/Screenshot_2026-05-12_143718.png)
+
 # Gameplay video
 
 - https://youtu.be/LDtidGSBJIM
