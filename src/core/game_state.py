@@ -697,7 +697,7 @@ class GameState:
         if isinstance(neighbour, CityData):
             ratio = neighbour.demand / CityData.DEMAND_CAP
             demand_multiplier = max(0.1, min(1.0, ratio))
-        if hasattr(neighbour, "receive_cargo"):
+        if isinstance(neighbour, CityData):
             neighbour.receive_cargo(cargo)
         income = int(self.calculate_delivery_income(cargo, distance) * demand_multiplier)
         self.earn(income)

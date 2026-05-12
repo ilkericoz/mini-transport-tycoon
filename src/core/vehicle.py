@@ -117,7 +117,6 @@ class Vehicle():
 
     def _commit_travel(self, dist: float) -> None:
         """Deduct resources and mark arrival after reaching a stop."""
-        self._gasoline_liters -= dist * 0.01
         self._age += 1
         if self._cargo is not None:
             self._delivery_distance += dist
