@@ -14,7 +14,7 @@ from src.core.game_state import GameState
 from src.core.heavy_goods import HeavyGoods
 from src.core.heavy_goods_type import HeavyGoodsType
 from src.core.map import CityData, FacilityData, Map
-from src.core.route import Route
+from src.core.route import Route, RouteValidator
 from src.core.stop import Stop
 from src.core.tile import Tile
 from src.core.vehicle_state import VehicleState
@@ -148,9 +148,9 @@ def test_route_accepts_supported_cargo_and_unknown_types():
 
     route = Route([stop_a, stop_b], game_map=game_map, loop=True)
 
-    assert route.accepts_cargo(Passenger) is True
-    assert route.accepts_cargo(Rice) is True
-    assert route.accepts_cargo(str) is True
+    assert RouteValidator.accepts_cargo(route,Passenger) is True
+    assert RouteValidator.accepts_cargo(route,Rice) is True
+    assert RouteValidator.accepts_cargo(route,str) is True
     assert "Route(id=" in repr(route)
 
 

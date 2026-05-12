@@ -7,7 +7,10 @@ if TYPE_CHECKING:
     from src.core.map import Map
 
 from src.core.stop import CARGO_CLASS_TO_KEY, Stop
+from src.core.map import CityData
 
+MINIMUM_STOPS = 2
+BFS_DIRECTIONS = ((0,1), (0,-1), (1,0), (-1,0))
 
 class Route:
     """A circular route connecting an ordered list of stops.
@@ -30,7 +33,7 @@ class Route:
         self._path_segments: list[list[tuple[int, int]]] = []
         self._full_path: list[tuple[int, int]] = []
 
-        if game_map is not None and len(self.stops) >= 2:
+        if game_map is not None and len(self.stops) >= MINIMUM_STOPS:
             self._build_paths(game_map)
 
     # ── path building ───────────────────────────────────────────
@@ -49,7 +52,7 @@ class Route:
         self._full_path = []
 
         pairs = list(zip(self.stops, self.stops[1:]))
-        if self.loop and len(self.stops) >= 2:
+        if self.loop and len(self.stops) >= MINIMUM_STOPS:
             pairs.append((self.stops[-1], self.stops[0]))
 
         for src, dst in pairs:
@@ -75,7 +78,7 @@ class Route:
 
     def get_next_stop(self, index: int | None = None) -> Stop | None:
         """Return the stop after the given (or current) index, wrapping for loop routes."""
-        if len(self.stops) < 2:
+        if len(self.stops) < MINIMUM_STOPS:
             return None
         current_index = self._normalize_index(index)
         if current_index + 1 < len(self.stops):
@@ -119,21 +122,21 @@ class Route:
     @property
     def is_valid(self) -> bool:
         """A route is valid when it has 2+ stops and all segments are connected."""
-        if len(self.stops) < 2:
+        if len(self.stops) < MINIMUM_STOPS:
             return False
         return all(len(seg) > 0 for seg in self._path_segments)
 
     def add_stop(self, stop: Stop, game_map: Map) -> None:
         """Append a stop to the route and rebuild road paths."""
         self.stops.append(stop)
-        if len(self.stops) >= 2:
+        if len(self.stops) >= MINIMUM_STOPS:
             self._build_paths(game_map)
 
     def remove_stop(self, index: int, game_map: Map) -> None:
         """Remove the stop at the given index and rebuild road paths."""
         if 0 <= index < len(self.stops):
             self.stops.pop(index)
-            if len(self.stops) >= 2:
+            if len(self.stops) >= MINIMUM_STOPS:
                 self._build_paths(game_map)
             else:
                 self._path_segments = []
@@ -151,46 +154,14 @@ class Route:
             return
 
         self.current_index = min(self.current_index, len(self.stops) - 1)
-        if game_map is not None and len(self.stops) >= 2:
+        if game_map is not None and len(self.stops) >= MINIMUM_STOPS:
             self._build_paths(game_map)
         else:
             self._path_segments = []
             self._full_path = []
 
-    def accepts_cargo(self, cargo_class: type) -> bool:
-        """Whether any stop on this route can source or sink ``cargo_class``.
-
-        Returns True for unknown cargo classes or when no stop has a
-        neighbour yet, so callers only reject cases where we can positively
-        prove no stop handles the cargo (e.g., a rice truck on a passenger
-        route).
-        """
-        key = CARGO_CLASS_TO_KEY.get(cargo_class)
-        if key is None:
-            return True
-
-        neighbours = [
-            stop.get_neighbour_object()
-            for stop in self.stops
-            if stop.get_neighbour_object() is not None
-        ]
-        if not neighbours:
-            return True
-
-        for target in neighbours:
-            if key == "passenger":
-                from src.core.map import CityData
-
-                if isinstance(target, CityData):
-                    return True
-            else:
-                produces = getattr(target, "produces", None)
-                consumes = getattr(target, "consumes", None)
-                if callable(produces) and key in produces():
-                    return True
-                if callable(consumes) and key in consumes():
-                    return True
-        return False
+    def is_cargo_compatible(self, cargo_class: type) -> bool:
+        return RouteValidator.accepts_cargo(self, cargo_class)
 
     def __repr__(self) -> str:
         """Return a debug string with route id, stop positions, and validity."""
@@ -221,7 +192,7 @@ def find_road_path(
     while queue:
         cx, cy = queue.popleft()
 
-        for dx, dy in ((-1, 0), (1, 0), (0, -1), (0, 1)):
+        for dx, dy in BFS_DIRECTIONS:
             nx, ny = cx + dx, cy + dy
             if (nx, ny) in visited:
                 continue
@@ -245,7 +216,6 @@ def find_road_path(
 
 def _is_stop_tile(tile) -> bool:
     """Check whether a tile's occupant is a Stop."""
-    from src.core.stop import Stop
     return isinstance(tile.occupant, Stop)
 
 
@@ -254,6 +224,7 @@ def _reconstruct(
     start: tuple[int, int],
     goal: tuple[int, int],
 ) -> list[tuple[int, int]]:
+    """Walk parent pointers from goal back to start and return the path."""
     path = [goal]
     current = goal
     while current != start:
@@ -263,24 +234,60 @@ def _reconstruct(
     return path
 
 
-# ── validation helper ──────────────────────────────────────────
+class RouteValidator:
+    @staticmethod
+    def accepts_cargo(route: "Route", cargo_class: type) -> bool:
+        """Whether any stop on specified route can source or sink ``cargo_class``.
 
-def validate_route(stops: list[Stop], game_map: Map) -> tuple[bool, str]:
-    """Check whether a set of stops can form a valid route.
+        Returns True for unknown cargo classes or when no stop has a
+        neighbour yet, so callers only reject cases where we can positively
+        prove no stop handles the cargo (e.g., a rice truck on a passenger
+        route).
+        """
 
-    Returns (ok, message).
-    """
-    if len(stops) < 2:
-        return False, "A route needs at least 2 stops"
+        key = CARGO_CLASS_TO_KEY.get(cargo_class)
+        if key is None:
+            return True
 
-    for i, (a, b) in enumerate(zip(stops, stops[1:])):
-        path = find_road_path(game_map, (a.x, a.y), (b.x, b.y))
+        neighbours = [
+            stop.get_neighbour_object()
+            for stop in route.stops
+            if stop.get_neighbour_object() is not None
+        ]
+
+        if not neighbours:
+            return True
+
+        for target in neighbours:
+            if key == "passenger":
+                if isinstance(target, CityData):
+                    return True
+            else:
+                if callable(getattr(target, "produces", None)) and key in target.produces():
+                    return True
+                if callable(getattr(target, "consumes", None)) and key in target.consumes():
+                    return True
+
+        return False
+    
+    # ── validation helper ──────────────────────────────────────────
+    @staticmethod
+    def validate(stops: list[Stop], game_map: Map) -> tuple[bool, str]:
+        """Check whether a set of stops can form a valid route.
+
+        Returns (ok, message).
+        """
+        if len(stops) < MINIMUM_STOPS:
+            return False, "A route needs at least 2 stops"
+
+        for i, (a, b) in enumerate(zip(stops, stops[1:])):
+            path = find_road_path(game_map, (a.x, a.y), (b.x, b.y))
+            if not path:
+                return False, f"No road connection between stop {i+1} and stop {i+2}"
+
+        path = find_road_path(game_map, (stops[-1].x, stops[-1].y),
+                                         (stops[0].x, stops[0].y))
         if not path:
-            return False, f"No road connection between stop {i+1} and stop {i+2}"
+            return False, "No road connection to close the loop"
 
-    # Check loop closure
-    path = find_road_path(game_map, (stops[-1].x, stops[-1].y), (stops[0].x, stops[0].y))
-    if not path:
-        return False, "No road connection to close the loop"
-
-    return True, "OK"
+        return True, "OK"

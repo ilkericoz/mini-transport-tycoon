@@ -414,7 +414,7 @@ class FleetPanel:
             row_y += self.PICKER_ROW_HEIGHT + self.PADDING
 
         for route in routes:
-            compatible = cargo_type is None or route.accepts_cargo(cargo_type)
+            compatible = cargo_type is None or route.is_cargo_compatible(cargo_type)
             suffix = "" if compatible else "  (no matching cargo)"
             btn = pygame_gui.elements.UIButton(
                 relative_rect=pygame.Rect(0, row_y, row_w, self.PICKER_ROW_HEIGHT),

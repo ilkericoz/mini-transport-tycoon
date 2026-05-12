@@ -15,7 +15,7 @@ from src.core.game_state import GameState
 from src.core.heavy_goods import HeavyGoods
 from src.core.heavy_goods_type import HeavyGoodsType
 from src.core.map import CityData, FacilityData, Map
-from src.core.route import Route, validate_route
+from src.core.route import Route, RouteValidator
 from src.core.stop import Stop
 from src.core.tile import Plain, Tile, TileContent
 from src.core.vehicle import Vehicle
@@ -250,7 +250,7 @@ def test_map_route_vehicle_and_type_error_branches():
     steel_stop = _make_stop(0, 0)
     steel_stop.set_neighbour_object(steel_mill)
     route2 = Route([steel_stop, _make_stop(0, 0)], game_map=None)
-    assert route2.accepts_cargo(IronOre) is True
+    assert route2.is_cargo_compatible(IronOre) is True
 
     road_map = _make_map(width=5, height=2)
     for x in range(1, 4):
@@ -260,7 +260,7 @@ def test_map_route_vehicle_and_type_error_branches():
     stop_c = _make_stop(3, 0)
     road_map.get_tile(1, 0).set_content(stop_b)
     road_map.get_tile(3, 0).set_content(stop_c)
-    ok, message = validate_route([stop_a, stop_b, stop_c], road_map)
+    ok, message = RouteValidator.validate([stop_a, stop_b, stop_c], road_map)
     assert ok is False
     assert message == "No road connection to close the loop"
 

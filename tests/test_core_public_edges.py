@@ -10,7 +10,7 @@ import pytest
 from src.core.entities import Passenger
 from src.core.game_state import GameState
 from src.core.map import FacilityData, Map
-from src.core.route import Route, find_road_path, validate_route
+from src.core.route import Route, find_road_path,RouteValidator
 from src.core.stop import Stop
 from src.core.tile import Plain, Tile
 from src.core.vehicle import Vehicle
@@ -91,7 +91,7 @@ def test_route_pathfinding_helpers_cover_start_equals_goal_and_missing_path():
     stop = _make_stop(0, 0)
     assert find_road_path(game_map, (0, 0), (0, 0)) == [(0, 0)]
     assert find_road_path(game_map, (0, 0), (2, 0)) == []
-    ok, message = validate_route([stop, _make_stop(2, 0)], game_map)
+    ok, message = RouteValidator.validate([stop, _make_stop(2, 0)], game_map)
     assert ok is False
     assert "No road connection" in message
 

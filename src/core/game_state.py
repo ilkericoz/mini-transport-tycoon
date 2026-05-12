@@ -13,7 +13,7 @@ from src.core.heavy_goods import HeavyGoods
 from src.core.heavy_goods_type import HeavyGoodsType
 from src.core.map import Map, CityData, FacilityData
 from src.core.place_road_result import PlaceRoadResult
-from src.core.route import Route, validate_route
+from src.core.route import Route,  RouteValidator
 from src.core.stop import Stop
 from src.core.terrain import Terrain
 from src.core.tile import Plain, Tile
@@ -79,7 +79,7 @@ class GameState:
         """Initialise game state with map, economy values, vehicles, roads, and simulation settings."""
         self._map = game_map if game_map is not None else Map(width=0, height=0)
         self._terrain = terrain if terrain is not None else Terrain(self._map)
-        self._player_capital = player_capital
+        self._economy = Economy(player_capital)
         self._road_construction_cost = road_construction_cost
         self._terraform_raise_cost = terraform_raise_cost
         self._terraform_lower_cost = terraform_lower_cost
@@ -98,17 +98,17 @@ class GameState:
         self._low_funds_warned = False
 
         # Financial tracking
-        self._income_log: dict[str, float] = {}
-        self._expense_log: dict[str, float] = {}
-        self._total_income: float = 0.0
-        self._total_expenses: float = 0.0
+        # self._income_log: dict[str, float] = {}
+        # self._expense_log: dict[str, float] = {}
+        # self._total_income: float = 0.0
+        # self._total_expenses: float = 0.0
 
         # Recent delivery events — consumed by UI for floating text
         self._recent_deliveries: list[tuple[int, float, float]] = []
 
         self._pending_city_growth: list = []
 
-        self._check_bankruptcy()
+        self._sync_bankruptcy_state()
 
     @property
     def game_map(self) -> Map:
@@ -128,7 +128,11 @@ class GameState:
     @property
     def player_capital(self) -> int:
         """Current player funds in dollars."""
-        return self._player_capital
+        return self._economy.player_capital
+    @player_capital.setter
+    def _player_capital(self, value: int) -> None:
+        self._economy.player_capital = value
+        self._sync_bankruptcy_state()
 
     @property
     def road_construction_cost(self) -> int:
@@ -480,22 +484,22 @@ class GameState:
     @property
     def income_log(self) -> dict[str, float]:
         """Cumulative income by category (e.g. 'delivery')."""
-        return self._income_log
+        return self._economy._income_log
 
     @property
     def expense_log(self) -> dict[str, float]:
         """Cumulative expenses by category (e.g. 'maintenance', 'construction')."""
-        return self._expense_log
+        return self._economy._expense_log
 
     @property
     def total_income(self) -> float:
         """Total income earned this session."""
-        return self._total_income
+        return self._economy.total_income
 
     @property
     def total_expenses(self) -> float:
         """Total expenses incurred this session."""
-        return self._total_expenses
+        return self._economy.total_expenses
 
     @property
     def recurring_vehicle_maintenance(self) -> float:
@@ -510,13 +514,16 @@ class GameState:
         """Game-time seconds between each maintenance cost deduction."""
         return self.VEHICLE_MAINTENANCE_INTERVAL
 
-    def _record_expense(self, category: str, amount: float) -> None:
-        self._expense_log[category] = self._expense_log.get(category, 0) + amount
-        self._total_expenses += amount
+    # def _record_expense(self, category: str, amount: float) -> None:
+    #     self._economy.expense_log[category] = self._economy.expense_log.get(category, 0) + amount
+    #     self._economy.total_expenses += amount
 
-    def _record_income(self, category: str, amount: float) -> None:
-        self._income_log[category] = self._income_log.get(category, 0) + amount
-        self._total_income += amount
+    # def _record_income(self, category: str, amount: float) -> None:
+    #     self._economy._income_log[category] = self._economy._income_log.get(category, 0) + amount
+    #     self._economy.total_income += amount
+    def _sync_bankruptcy_state(self) -> None:
+        self._economy._check_bankruptcy()
+        self._is_over = self._economy.player_capital < 0
 
     def _charge_vehicle_maintenance(self) -> float:
         """Deduct one upkeep cycle for all owned vehicles.
@@ -528,33 +535,28 @@ class GameState:
         if total <= 0:
             return 0.0
 
-        self._player_capital -= total
-        self._record_expense("vehicle maintenance", total)
-        self._check_bankruptcy()
+        self._economy.player_capital -= total
+
+        self._economy._expense_log["vehicle maintenance"] = (
+            self._economy._expense_log.get("vehicle maintenance", 0.0) + total
+        )
+        self._economy.total_expenses += total
+        self._sync_bankruptcy_state()
         return total
 
     def spend(self, amount: int, category: str = "other") -> bool:
         """Try to deduct money from the player's capital."""
-        if amount < 0:
-            raise ValueError("amount must be non-negative")
-
-        if self._player_capital < amount:
-            return False
-
-        self._player_capital -= amount
-        self._record_expense(category, amount)
-        self._check_bankruptcy()
-        return True
+        return self._economy.spend(amount, category)
 
     def terraform_raise(self, x: int, y: int) -> str:
         """Raise terrain at (x, y) if affordable and valid."""
         tile = self._map.get_tile(x, y)
         if tile is None:
             return "Invalid tile"
-        if not self.spend(self._terraform_raise_cost, "terraforming"):
+        if not self._economy.spend(self._terraform_raise_cost, "terraforming"):
             return "Insufficient funds"
         if not self._terrain.terraform_raise(tile):
-            self._player_capital += self._terraform_raise_cost  # refund
+            self._economy.refund(self._terraform_raise_cost)  # refund
             return "Cannot raise here"
         return "success"
 
@@ -563,10 +565,10 @@ class GameState:
         tile = self._map.get_tile(x, y)
         if tile is None:
             return "Invalid tile"
-        if not self.spend(self._terraform_lower_cost, "terraforming"):
+        if not self._economy.spend(self._terraform_lower_cost, "terraforming"):
             return "Insufficient funds"
         if not self._terrain.terraform_lower(tile):
-            self._player_capital += self._terraform_lower_cost  # refund
+            self._economy.refund(self._terraform_lower_cost)  # refund
             return "Cannot lower here"
         return "success"
     
@@ -599,7 +601,7 @@ class GameState:
         if not self._terrain.can_build(tile):
             return PlaceRoadResult.TERRAIN_TOO_STEEP
 
-        if not self.spend(self._road_construction_cost, "road construction"):
+        if not self._economy.spend(self._road_construction_cost, "road construction"):
             return PlaceRoadResult.INSUFFICIENT_FUNDS
 
         tile.has_road = True
@@ -645,12 +647,11 @@ class GameState:
         Returns (success, message).
         """
         price = vehicle._price
-        if self._player_capital < price:
+        if self._economy.player_capital < price:
             return False, "Insufficient funds"
-        self._player_capital -= price
-        self._record_expense("vehicle purchase", price)
+        self._economy.spend (price,"vehicle purchase")
         self._owned_vehicles.append(vehicle)
-        self._check_bankruptcy()
+        self._sync_bankruptcy_state()
         return True, "Vehicle purchased"
 
     def sell_vehicle(self, vehicle) -> tuple[bool, str]:
@@ -665,14 +666,14 @@ class GameState:
             return False, "Vehicle must be idle to sell"
         refund = int(vehicle._price * self.VEHICLE_SELL_RATIO)
         self._owned_vehicles.remove(vehicle)
-        self._player_capital += refund
-        self._record_income("vehicle sale", refund)
+        # self._economy.player_capital += refund
+        self._economy.earn(refund,"vehicle sale")
         return True, f"Vehicle sold for ${refund}"
 
     def earn(self, amount: int, category: str = "delivery") -> None:
         """Add income to the player's capital."""
-        self._player_capital += amount
-        self._record_income(category, amount)
+        # self._economy.player_capital += amount
+        self._economy.earn( amount,category)
 
     def calculate_delivery_income(self, cargo, distance: float = 0.0) -> int:
         """Calculate income for a delivered cargo payload.
@@ -753,7 +754,7 @@ class GameState:
 
         Returns (route, message). Route is None on failure.
         """
-        ok, msg = validate_route(stops, self._map)
+        ok, msg = RouteValidator.validate(stops, self._map)
         if not ok:
             return None, msg
         route = Route(stops, game_map=self._map, loop=True)
@@ -788,7 +789,7 @@ class GameState:
         if getattr(vehicle, "_state", VehicleState.IN_GARAGE) != VehicleState.IN_GARAGE:
             return False, "Vehicle must be idle to assign"
         cargo_type = getattr(vehicle, "_cargo_type", None)
-        if cargo_type is not None and not route.accepts_cargo(cargo_type):
+        if cargo_type is not None and not RouteValidator.accepts_cargo(route,cargo_type):
             return False, "Route has no matching cargo for this vehicle"
         vehicle._route = route
         vehicle._state = VehicleState.NORMAL
@@ -829,7 +830,7 @@ class GameState:
         if route not in self._routes:
             return False, "Route not found"
 
-        ok, msg = validate_route(stops, self._map)
+        ok, msg = RouteValidator.validate(stops, self._map)
         if not ok:
             return False, msg
 
@@ -948,7 +949,7 @@ class GameState:
     def to_dict(self) -> dict[str, Any]:
         """Convert the runtime state into a JSON-serializable payload."""
         return {
-            "player_capital": self._player_capital,
+            "player_capital": self._economy.player_capital,
             "owned_vehicles": [
                 self._serialize_vehicle(vehicle) for vehicle in self._owned_vehicles
             ],
@@ -960,10 +961,10 @@ class GameState:
             "elapsed_game_time": self._elapsed_game_time,
             "tick_count": self._tick_count,
             "routes": [self._serialize_route(route) for route in self._routes],
-            "income_log": self._serialize_json_value(self._income_log),
-            "expense_log": self._serialize_json_value(self._expense_log),
-            "total_income": self._total_income,
-            "total_expenses": self._total_expenses,
+            "income_log": self._serialize_json_value(self._economy._income_log),
+            "expense_log": self._serialize_json_value(self._economy.expense_log),
+            "total_income": self._economy.total_income,
+            "total_expenses": self._economy.total_expenses,
             "map": self._serialize_map(self._map),
         }
 
@@ -985,16 +986,16 @@ class GameState:
         state._restore_loaded_stops()
         route_lookup = state._restore_loaded_routes(payload.get("routes", []))
         state._restore_loaded_vehicles(payload.get("owned_vehicles", []), route_lookup)
-        state._income_log = {
+        state._economy._income_log = {
             str(key): float(value)
             for key, value in payload.get("income_log", {}).items()
         }
-        state._expense_log = {
+        state._economy._expense_log = {
             str(key): float(value)
             for key, value in payload.get("expense_log", {}).items()
         }
-        state._total_income = float(payload.get("total_income", 0.0))
-        state._total_expenses = float(payload.get("total_expenses", 0.0))
+        state._economy._total_income = float(payload.get("total_income", 0.0))
+        state._economy._total_expenses = float(payload.get("total_expenses", 0.0))
         return state
 
     def _restore_loaded_stops(self) -> None:
@@ -1058,29 +1059,29 @@ class GameState:
     @property
     def is_low_funds(self) -> bool:
         """Return True when player capital is below the low-funds warning threshold."""
-        return self._player_capital < self.LOW_FUNDS_THRESHOLD
+        return self._economy.player_capital < self.LOW_FUNDS_THRESHOLD
 
     @property
     def is_critical_funds(self) -> bool:
         """Return True when player capital is critically low (near bankruptcy)."""
-        return self._player_capital < self.CRITICAL_FUNDS_THRESHOLD
+        return self._economy.is_critical_funds
 
     def check_low_funds_warning(self) -> str | None:
         """Return a warning message the first time funds drop below threshold.
 
         Returns None if no new warning needs to be shown.
         """
-        if self._player_capital < self.LOW_FUNDS_THRESHOLD and not self._low_funds_warned:
+        if self._economy.player_capital < self.LOW_FUNDS_THRESHOLD and not self._low_funds_warned:
             self._low_funds_warned = True
             return "WARNING: Low funds!"
-        if self._player_capital >= self.LOW_FUNDS_THRESHOLD:
+        if self._economy.player_capital >= self.LOW_FUNDS_THRESHOLD:
             self._low_funds_warned = False
         return None
 
-    def _check_bankruptcy(self) -> None:
-        """End the game once the player's capital drops below zero."""
-        if self._player_capital < 0:
-            self._is_over = True
+    # def _check_bankruptcy(self) -> None:
+    #     """End the game once the player's capital drops below zero."""
+    #     if self._economy.player_capital < 0:
+    #         self._is_over = True
 
     def can_demolish_stop(self, x: int, y: int) -> tuple[bool, ActionStopResult]:
         """Return (True, SUCCESS) if the stop at (x,y) can be demolished, else (False, reason)."""
@@ -1487,3 +1488,98 @@ class GameState:
                 )
 
         return tile
+        
+class Economy:
+    """Tracks player capital, income, and expenses."""
+
+    LOW_FUNDS_THRESHOLD = 1_000
+    CRITICAL_FUNDS_THRESHOLD = 500
+
+    def __init__(self, player_capital: int) -> None:
+        self._player_capital = player_capital
+        self._income_log: dict[str, float] = {}
+        self._expense_log: dict[str, float] = {}
+        self._total_income: float = 0.0
+        self._total_expenses: float = 0.0
+        self._low_funds_warned = False
+        self._is_over = False
+
+    @property
+    def player_capital(self) -> int:
+        return self._player_capital
+    @player_capital.setter
+    def player_capital(self,amound) -> None:
+        self._player_capital = amound
+
+    @property
+    def is_over(self) -> bool:
+        return self._is_over
+    
+
+    @property
+    def is_low_funds(self) -> bool:
+        return self._player_capital < self.LOW_FUNDS_THRESHOLD
+
+    @property
+    def is_critical_funds(self) -> bool:
+        return self._player_capital < self.CRITICAL_FUNDS_THRESHOLD
+    
+    @property
+    def expense_log(self) -> dict[str, float]:
+        return self._expense_log
+    @property
+    def income_log(self) -> dict[str, float]:
+        return self._income_log
+    @property
+    def total_income(self) -> float:
+        return self._total_income
+    @property
+    def total_expenses(self) -> float:
+        return self._total_expenses
+    @total_expenses.setter
+    def total_expenses(self,amound) -> None:
+        self._total_expenses = amound
+
+
+    def spend(self, amount: int, category: str = "other") -> bool:
+        """Deduct amount if affordable; return False if insufficient funds."""
+        if amount < 0:
+            raise ValueError("amount must be non-negative")
+        if self._player_capital < amount:
+            return False
+        self.spend_direct(amount, category)
+        return True
+
+    def spend_direct(self, amount: float, category: str) -> None:
+        """Deduct amount unconditionally (e.g. maintenance that can bankrupt)."""
+        self._player_capital -= amount
+        self._record_expense(category, amount)
+        self._check_bankruptcy()
+
+    def earn(self, amount: int, category: str = "delivery") -> None:
+        """Add income to player capital."""
+        self._player_capital += amount
+        self._record_income(category, amount)
+
+    def check_low_funds_warning(self) -> str | None:
+        """Return a warning message the first time funds drop below threshold."""
+        if self._player_capital < self.LOW_FUNDS_THRESHOLD and not self._low_funds_warned:
+            self._low_funds_warned = True
+            return "WARNING: Low funds!"
+        if self._player_capital >= self.LOW_FUNDS_THRESHOLD:
+            self._low_funds_warned = False
+        return None
+
+    def _record_expense(self, category: str, amount: float) -> None:
+        self._expense_log[category] = self._expense_log.get(category, 0) + amount
+        self._total_expenses += amount
+
+    def _record_income(self, category: str, amount: float) -> None:
+        self._income_log[category] = self._income_log.get(category, 0) + amount
+        self._total_income += amount
+
+    def _check_bankruptcy(self) -> None:
+        if self._player_capital < 0:
+            self._is_over = True
+    def refund(self, amount: float, category: str = "refund") -> None:
+        self.earn(amount, category)

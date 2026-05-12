@@ -466,7 +466,7 @@ def test_vehicle_shop_and_fleet_panels_cover_visibility_rows_and_picker_actions(
             SimpleNamespace(x=0, y=0, get_neighbour_object=lambda: SimpleNamespace(name="Very Long Name A")),
             SimpleNamespace(x=1, y=1, get_neighbour_object=lambda: SimpleNamespace(name="Very Long Name B")),
         ],
-        accepts_cargo=lambda cargo_type: cargo_type is str,
+        is_cargo_compatible=lambda cargo_type: cargo_type is str,
     )
     idle_vehicle = SimpleNamespace(
         _name="city_bus",
@@ -517,7 +517,7 @@ def test_vehicle_shop_and_fleet_panels_cover_visibility_rows_and_picker_actions(
     incompatible_route = SimpleNamespace(
         id=6,
         stops=[],
-        accepts_cargo=lambda cargo_type: False,
+        is_cargo_compatible=lambda cargo_type: False,
     )
     fleet.rebuild([idle_vehicle], [incompatible_route])
     fleet.open_route_picker(idle_vehicle)
