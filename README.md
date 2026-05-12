@@ -95,3 +95,7 @@ python -m pytest tests/ -v
 **Main Task:** 1.5
 **Sub-Tasks Total:** 3.5  
 **Overall Project Complexity:** **5.0**
+
+# Gameplay video
+
+- https://youtu.be/LDtidGSBJIM
