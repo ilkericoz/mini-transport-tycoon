@@ -1,4 +1,7 @@
 
+import pytest
+
+from src.core.entities import IronOre, Passenger, Rice, Steel
 from src.core.map import Map, CityData
 from src.core.tile import Tile, Plain
 
@@ -24,6 +27,31 @@ def _make_city(**overrides):
     )
     defaults.update(overrides)
     return CityData(**defaults)
+
+
+@pytest.mark.parametrize(
+    ("cargo_type", "amount", "expected_population", "expected_traffic", "expected_demand"),
+    [
+        (Rice, 10.0, 102.0, 1.0, 190),
+        (Passenger, 10.0, 100.5, 1.0, 190),
+        (Steel, 10.0, 101.0, 1.0, 190),
+        (IronOre, 10.0, 100.0, 0.0, 200),
+    ],
+)
+def test_city_delivery_effect_depends_on_cargo_type(
+    cargo_type,
+    amount,
+    expected_population,
+    expected_traffic,
+    expected_demand,
+):
+    city = _make_city()
+
+    city.receive_cargo(cargo_type(amount))
+
+    assert city.population == pytest.approx(expected_population)
+    assert city._recent_traffic == pytest.approx(expected_traffic)
+    assert city.demand == expected_demand
 
 
 def _perimeter_tiles(city):
@@ -106,3 +134,29 @@ def test_city_fallback_expansion_works_without_last_new_road():
     after = set(city.get_tiles())
 
     assert after == before or len(after) > len(before)
+
+
+@pytest.mark.parametrize(
+    ("cargo_type", "amount", "expected_expanded"),
+    [
+        (Rice, 10.0, True),
+        (Passenger, 10.0, True),
+        (Steel, 10.0, True),
+        (IronOre, 10.0, False),
+    ],
+)
+def test_city_growth_cycle_expands_only_for_consumed_cargo(
+    cargo_type,
+    amount,
+    expected_expanded,
+):
+    game_map = _make_map()
+    city = _make_city()
+    before = set(city.get_tiles())
+
+    city.receive_cargo(cargo_type(amount))
+    expanded = city.apply_growth_cycle(game_map)
+    after = set(city.get_tiles())
+
+    assert expanded is expected_expanded
+    assert (len(after) > len(before)) is expected_expanded

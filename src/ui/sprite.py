@@ -1,12 +1,10 @@
 import pygame
 
-#Example usage :
-#       road_sprite = Sprite("assets/images/roads.png", 47 ,55)
-#   where 47,55 are size of one road sprite
 class Sprite:
-    #frame_width is width of one sprite on sprite sheet
-    def __init__(self, filename, frame_width, frame_height):
+    """Sprite sheet loader that slices a PNG into a 2-D grid of frames."""
 
+    def __init__(self, filename, frame_width, frame_height):
+        """Load filename and cut it into frame_width × frame_height cells."""
         sheet = pygame.image.load(filename).convert_alpha()
 
         self._frames = []
@@ -32,8 +30,8 @@ class Sprite:
 
             self._frames.append(row_frames)
 
-    #returns sprite in specified position in matrix
     def get(self, row, col):
+        """Return the sprite surface at (row, col), clamped to valid indices."""
         row = max(0, min(row, self._rows - 1))
         col = max(0, min(col, self._cols - 1))
         return self._frames[row][col]

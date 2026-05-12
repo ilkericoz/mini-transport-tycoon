@@ -12,6 +12,7 @@ class FloatingText:
     FLOAT_SPEED = 30.0  # pixels per second
 
     def __init__(self, text: str, world_x: float, world_y: float, color: tuple[int, int, int] = (120, 255, 120)) -> None:
+        """Initialise a floating label at the given world tile coordinates."""
         self.text = text
         self.world_x = world_x
         self.world_y = world_y
@@ -20,12 +21,15 @@ class FloatingText:
 
     @property
     def alive(self) -> bool:
+        """True while the text has not yet exceeded its display duration."""
         return self.age < self.DURATION
 
     def update(self, dt: float) -> None:
+        """Advance the age timer by dt seconds."""
         self.age += dt
 
     def render(self, surface: pygame.Surface, font: pygame.font.Font, cam_x: float, cam_y: float, tile_size: int) -> None:
+        """Draw the fading, rising label at its world position mapped to screen space."""
         if not self.alive:
             return
 

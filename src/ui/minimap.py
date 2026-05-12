@@ -24,11 +24,13 @@ class Minimap:
     VIEWPORT_COLOR = (255, 255, 255)
 
     def __init__(self, game_map: Map, camera: Camera, bottom_padding: int = 0) -> None:
+        """Initialise with a map reference, camera, and optional bottom toolbar offset."""
         self._map = game_map
         self._camera = camera
         self._bottom_padding = bottom_padding
 
     def set_bottom_padding(self, bottom_padding: int) -> None:
+        """Update the reserved height below the minimap (e.g. after toolbar resize)."""
         self._bottom_padding = max(0, bottom_padding)
 
     def render(self, surface: pygame.Surface) -> None:
@@ -82,6 +84,7 @@ class Minimap:
         return frame_rect.collidepoint(screen_x, screen_y)
 
     def _build_minimap_surface(self, size: tuple[int, int]) -> pygame.Surface:
+        """Render a scaled-down map image with terrain, roads, and locations."""
         base_surface = pygame.Surface((self._map.width, self._map.height))
 
         for y in range(self._map.height):
@@ -102,6 +105,7 @@ class Minimap:
         return pygame.transform.scale(base_surface, size)
 
     def _draw_roads(self, surface: pygame.Surface) -> None:
+        """Paint road pixels onto the base minimap surface."""
         for y in range(self._map.height):
             for x in range(self._map.width):
                 tile = self._map.get_tile(x, y)
@@ -118,6 +122,7 @@ class Minimap:
                     pygame.draw.line(surface, self.ROAD_COLOR, (x, y), (x, y + 1), 1)
 
     def _draw_locations(self, surface: pygame.Surface) -> None:
+        """Paint city and facility pixels onto the base minimap surface."""
         for city in self._map.cities:
             for x, y in city.get_tiles():
                 color = self.ROAD_COLOR if city.is_road(x, y) else self.CITY_COLOR
@@ -137,6 +142,7 @@ class Minimap:
         map_rect: pygame.Rect,
         screen_size: tuple[int, int],
     ) -> pygame.Rect:
+        """Compute the viewport indicator rectangle clamped within map_rect."""
         cam_x, cam_y = self._camera.get_offset()
         map_width_px = max(1, self._map.width * MapRenderer.TILE_SIZE)
         map_height_px = max(1, self._map.height * MapRenderer.TILE_SIZE)
@@ -156,6 +162,7 @@ class Minimap:
         return viewport.clamp(map_rect)
 
     def _get_layout(self, screen_size: tuple[int, int]) -> tuple[pygame.Rect, pygame.Rect]:
+        """Return (frame_rect, map_rect) for the minimap widget at the given screen size."""
         screen_w, screen_h = screen_size
 
         max_width = max(1, min(self.MAX_SIZE, screen_w - self.MARGIN * 2))

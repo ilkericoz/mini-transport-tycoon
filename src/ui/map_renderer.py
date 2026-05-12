@@ -4,6 +4,7 @@ MapRenderer — draws the tile grid onto the Pygame surface.
 
 from __future__ import annotations
 
+import time
 from typing import TYPE_CHECKING
 
 import pygame
@@ -142,6 +143,7 @@ class MapRenderer:
         terrain: Terrain | None = None,
         game_state: GameState | None = None,
     ) -> None:
+        """Initialise rendering caches, font slots, and references to map/terrain/state."""
         self._map = game_map
         self._sprite_manager = sprite_manager
         self._terrain = terrain if terrain is not None else Terrain(game_map)
@@ -153,6 +155,9 @@ class MapRenderer:
         self._overlay_cache: dict[str, pygame.Surface] = {}
         self._vehicle_sprite_cache: dict[tuple, pygame.Surface] = {}
         self._cargo_icon_cache: dict[tuple[str, int], pygame.Surface | None] = {}
+        # Smooth pixel positions for vehicles: id → [world_px_x, world_px_y]
+        self._vehicle_smooth_px: dict[int, list] = {}
+        self._smooth_clock: float = time.monotonic()
 
     # ── Public ──────────────────────────────────────────────────
 
@@ -286,13 +291,45 @@ class MapRenderer:
         cam_x, cam_y = camera.get_offset()
         sw, sh = surface.get_size()
 
+        now = time.monotonic()
+        render_dt = min(now - self._smooth_clock, 0.1)
+        self._smooth_clock = now
+
+        live_ids: set[int] = set()
         for vehicle in vehicles:
             if vehicle._state == VehicleState.IN_GARAGE:
                 continue
 
-            vx, vy = vehicle._current_position
-            sx = int(vx * ts - cam_x)
-            sy = int(vy * ts - cam_y)
+            vid = id(vehicle)
+            live_ids.add(vid)
+            lx, ly = vehicle._current_position
+            target_px = lx * ts
+            target_py = ly * ts
+
+            if vid not in self._vehicle_smooth_px:
+                self._vehicle_smooth_px[vid] = [target_px, target_py]
+
+            spx, spy = self._vehicle_smooth_px[vid]
+            dx = target_px - spx
+            dy = target_py - spy
+            dist_sq = dx * dx + dy * dy
+
+            if dist_sq > (ts * 4) ** 2:
+                # Too far behind (spawned / route reassigned) — snap
+                spx, spy = target_px, target_py
+            elif dist_sq > 1e-6:
+                # Move smooth pos toward logical pos at the vehicle's real pixel
+                # velocity.  Capped at dist so we never overshoot.
+                speed = getattr(vehicle, '_speed', 0.6)
+                px_per_s = speed * 8.0 * ts  # upper bound: VERY_FAST multiplier
+                max_step = min(dist_sq ** 0.5, px_per_s * render_dt)
+                frac = max_step / (dist_sq ** 0.5)
+                spx += dx * frac
+                spy += dy * frac
+
+            self._vehicle_smooth_px[vid] = [spx, spy]
+            sx = round(spx - cam_x)
+            sy = round(spy - cam_y)
 
             # Frustum cull
             if sx + ts < 0 or sy + ts < 0 or sx > sw or sy > sh:
@@ -320,6 +357,10 @@ class MapRenderer:
                 fill_ratio = min(1.0, cargo.amount / max(vehicle._capacity, 1))
                 pygame.draw.rect(surface, bar_color, (bar_x, bar_y, int(bar_w * fill_ratio), bar_h))
 
+        # Drop entries for vehicles no longer on screen (sold / garaged)
+        for stale in [k for k in self._vehicle_smooth_px if k not in live_ids]:
+            del self._vehicle_smooth_px[stale]
+
     def screen_to_tile(self, screen_x: int, screen_y: int, camera: Camera) -> tuple[int, int]:
         """Convert screen pixel coordinates to tile grid coordinates."""
         cam_x, cam_y = camera.get_offset()
@@ -341,16 +382,20 @@ class MapRenderer:
         return mask
 
     def _has_road(self, x: int, y: int) -> bool:
+        """Return True if tile (x, y) exists and carries a road."""
         tile = self._map.get_tile(x, y)
         return tile is not None and tile.has_road
 
     def _city_has_road(self, city, x: int, y: int) -> bool:
+        """Return True if (x, y) is an internal road tile of city."""
         return city.is_road(x, y)
 
     def _city_or_map_has_road(self, city, x: int, y: int) -> bool:
+        """Return True if (x, y) has a map road or is a city road tile."""
         return self._has_road(x, y) or self._city_has_road(city, x, y)
 
     def _get_city_road_mask(self, city, x: int, y: int) -> int:
+        """Build the 4-bit ROAD_* connectivity mask for a city tile at (x, y)."""
         mask = 0
         if self._city_or_map_has_road(city, x, y - 1):
             mask |= self.ROAD_UP
@@ -363,9 +408,11 @@ class MapRenderer:
         return mask
 
     def _get_road_sprite_variant(self, mask: int) -> tuple[int, int, int]:
+        """Return (row, col, rotation) for the sprite sheet tile matching mask."""
         return self.ROAD_SPRITE_VARIANTS.get(mask, self.ROAD_SPRITE_VARIANTS[0])
 
     def _get_road_sprite(self, mask: int) -> pygame.Surface | None:
+        """Return a scaled and rotated road sprite for the given connectivity mask."""
         if mask in self._road_sprite_cache:
             return self._road_sprite_cache[mask]
 
@@ -383,6 +430,7 @@ class MapRenderer:
         return road_sprite
 
     def _get_tile_overlay_key(self, tile: Tile, mode: GameMode) -> str | None:
+        """Return the overlay identifier for a tile in the current build mode, or None."""
         if mode == GameMode.ROAD_BUILD:
             if self._terrain.can_build(tile):
                 return self.ROAD_BUILD_VALID_OVERLAY
@@ -418,6 +466,7 @@ class MapRenderer:
         return None
 
     def _get_overlay_surface(self, overlay_key: str) -> pygame.Surface:
+        """Return a cached semi-transparent tile overlay Surface for overlay_key."""
         if overlay_key in self._overlay_cache:
             return self._overlay_cache[overlay_key]
 
@@ -478,6 +527,7 @@ class MapRenderer:
         sy: int,
         height_level: int,
     ) -> None:
+        """Draw contour edges on the right and bottom sides of tile (x, y) where height changes."""
         right_tile = self._map.get_tile(x + 1, y)
         if right_tile is not None:
             self._draw_contour_edge(
@@ -512,6 +562,7 @@ class MapRenderer:
         height_level: int,
         neighbor_height: int,
     ) -> None:
+        """Draw a single shaded contour bar along one tile edge when heights differ."""
         height_diff = abs(height_level - neighbor_height)
         if height_diff < 1:
             return
@@ -534,6 +585,7 @@ class MapRenderer:
         )
 
     def _get_contour_width(self, height_diff: int) -> int:
+        """Return contour line width in pixels clamped to CONTOUR_MIN/MAX_WIDTH."""
         return min(self.CONTOUR_MAX_WIDTH, max(self.CONTOUR_MIN_WIDTH, height_diff + 1))
 
     def _get_contour_color(
@@ -541,6 +593,7 @@ class MapRenderer:
         height_level: int,
         neighbor_height: int,
     ) -> tuple[int, int, int]:
+        """Compute a shaded contour colour based on the higher tile's height level."""
         higher_level = max(height_level, neighbor_height)
         height_diff = abs(height_level - neighbor_height)
         base = self.HEIGHT_COLORS.get(higher_level, self.HEIGHT_COLORS[0])
@@ -551,16 +604,19 @@ class MapRenderer:
     # ── Private — city / facility rendering ───────────────────
 
     def _get_label_font(self) -> pygame.font.Font:
+        """Return the lazily-initialised city/facility name label font."""
         if self._label_font is None:
             self._label_font = pygame.font.SysFont("consolas", 12)
         return self._label_font
 
     def _get_small_font(self) -> pygame.font.Font:
+        """Return the lazily-initialised small bold font used for badge text."""
         if self._small_font is None:
             self._small_font = pygame.font.SysFont("consolas", 11, bold=True)
         return self._small_font
 
     def _render_cities(self, surface: pygame.Surface, camera: Camera) -> None:
+        """Draw all cities — sprite tiles, road overlays, and name labels."""
         ts = self.TILE_SIZE
         cam_x, cam_y = camera.get_offset()
 
@@ -622,6 +678,7 @@ class MapRenderer:
             surface.blit(label, (lx, ly))
 
     def _render_facilities(self, surface: pygame.Surface, camera: Camera) -> None:
+        """Draw all facilities — sprite tiles, progress bar, glow, badge, and name label."""
         ts = self.TILE_SIZE
         cam_x, cam_y = camera.get_offset()
 
@@ -700,6 +757,7 @@ class MapRenderer:
         width: int,
         height: int,
     ) -> None:
+        """Flash a colour glow around a facility that just completed a production cycle."""
         pulse_timer = getattr(facility, "pulse_timer", 0.0)
         if pulse_timer <= 0:
             return
@@ -732,6 +790,7 @@ class MapRenderer:
         width: int,
         height: int,
     ) -> None:
+        """Draw a small production-cycle progress bar at the bottom edge of a facility."""
         bar_w = max(20, width - 8)
         bar_h = 6
         bar_x = sx + 4
@@ -761,6 +820,7 @@ class MapRenderer:
         sy: int,
         width: int,
     ) -> None:
+        """Render a small output-stock count badge in the top-right corner of a facility."""
         font = self._get_small_font()
         text_value = self._format_amount_label(
             self._facility_output_waiting(facility)
@@ -792,6 +852,7 @@ class MapRenderer:
         bg_color: tuple[int, int, int, int],
         border_color: tuple[int, int, int],
     ) -> None:
+        """Draw a row of cargo icons with amounts, prefixed by sign ('+' or '−')."""
         if not goods:
             return
 
@@ -833,6 +894,7 @@ class MapRenderer:
         y: int,
         size: int,
     ) -> None:
+        """Blit a cargo icon at (x, y); falls back to a coloured letter tile if no sprite."""
         icon = self._get_cargo_icon(cargo_key, size)
         if icon is not None:
             surface.blit(icon, (x, y))
@@ -853,6 +915,7 @@ class MapRenderer:
         )
 
     def _get_cargo_icon(self, cargo_key: str, size: int) -> pygame.Surface | None:
+        """Return a cached scaled cargo icon Surface, or None if no sprite is registered."""
         sprite_key = self.CARGO_ICON_SPRITE_KEYS.get(cargo_key)
         if sprite_key is None:
             return None
@@ -870,6 +933,7 @@ class MapRenderer:
         return self._cargo_icon_cache[cache_key]
 
     def _facility_output_color(self, facility_or_cargo) -> tuple[int, int, int]:
+        """Return the display colour for a facility or cargo key string."""
         if isinstance(facility_or_cargo, str):
             cargo_key = facility_or_cargo
         else:
@@ -878,12 +942,14 @@ class MapRenderer:
         return self.CARGO_KEY_COLORS.get(cargo_key, self.FACILITY_BADGE_TEXT)
 
     def _facility_output_waiting(self, facility) -> float:
+        """Return output cargo waiting, preferring game_state for stop-level accuracy."""
         if self._game_state is not None:
             return self._game_state.get_facility_output_waiting(facility)
         return facility.output_stockpile()
 
     @staticmethod
     def _format_amount_label(amount: float, *, hide_one: bool = False) -> str:
+        """Format an amount as a compact string; return '' for 1.0 when hide_one is True."""
         if hide_one and abs(amount - 1.0) < 0.05:
             return ""
         if abs(amount - round(amount)) < 0.05:

@@ -19,6 +19,7 @@ class VehicleShopPanel:
     PADDING = 8
 
     def __init__(self, manager: pygame_gui.UIManager, screen_size: tuple[int, int]) -> None:
+        """Initialise with UI manager and screen size; panel starts hidden."""
         self._manager = manager
         self._visible = False
         self._panel = None
@@ -27,21 +28,25 @@ class VehicleShopPanel:
 
     @property
     def visible(self) -> bool:
+        """True when the shop panel is currently shown."""
         return self._visible
 
     def toggle(self) -> None:
+        """Show if hidden; hide if visible."""
         if self._visible:
             self.hide()
         else:
             self.show()
 
     def show(self) -> None:
+        """Show and build the panel if not already visible."""
         if self._visible:
             return
         self._visible = True
         self._build()
 
     def hide(self) -> None:
+        """Hide and destroy the panel and button registry."""
         if not self._visible:
             return
         self._visible = False
@@ -61,6 +66,7 @@ class VehicleShopPanel:
             self._build()
 
     def _build(self) -> None:
+        """Create the shop panel and populate it with a button per vehicle type."""
         sw, sh = self._screen_size
         x = sw // 2 - self.PANEL_WIDTH // 2
         y = sh // 2 - self.PANEL_HEIGHT // 2
@@ -91,6 +97,7 @@ class VehicleShopPanel:
             y_offset += self.BUTTON_HEIGHT + self.PADDING
 
     def _add_vehicle_row(self, vtype, category: str, y_offset: int) -> None:
+        """Add a purchase button for one vehicle type at y_offset."""
         name = vtype.name.replace("_", " ").title()
         text = f"{name}  ${vtype.price}  spd:{vtype.speed}  cap:{vtype.capacity}"
         btn = pygame_gui.elements.UIButton(
@@ -126,6 +133,7 @@ class FleetPanel:
     PICKER_MAX_ROWS = 8
 
     def __init__(self, manager: pygame_gui.UIManager, screen_size: tuple[int, int]) -> None:
+        """Initialise with UI manager and screen size; panel and picker start hidden."""
         self._manager = manager
         self._visible = False
         self._panel = None
@@ -141,18 +149,22 @@ class FleetPanel:
 
     @property
     def visible(self) -> bool:
+        """True when the fleet panel is currently shown."""
         return self._visible
 
     def toggle(self) -> None:
+        """Show if hidden; hide if visible."""
         if self._visible:
             self.hide()
         else:
             self.show()
 
     def show(self) -> None:
+        """Mark the fleet panel as visible (call rebuild to populate it)."""
         self._visible = True
 
     def hide(self) -> None:
+        """Hide and destroy all panel widgets including any open route picker."""
         self._visible = False
         self._close_route_picker()
         if self._panel:
@@ -228,6 +240,7 @@ class FleetPanel:
 
     @classmethod
     def _describe_stop(cls, stop) -> str:
+        """Return a short human-readable label for a stop (neighbour name or coordinates)."""
         target = stop.get_neighbour_object() if hasattr(stop, "get_neighbour_object") else None
         name = getattr(target, "name", None)
         if name:
@@ -236,6 +249,7 @@ class FleetPanel:
 
     @classmethod
     def _describe_route(cls, route, *, max_length: int = 48) -> str:
+        """Return a short route description ('Route #N: stop -> stop -> …')."""
         stop_names = [cls._describe_stop(stop) for stop in getattr(route, "stops", [])]
         stop_summary = " -> ".join(stop_names)
         if len(stop_summary) > max_length:
@@ -245,6 +259,7 @@ class FleetPanel:
         return f"Route #{route.id}"
 
     def _build_vehicle_row(self, vehicle, routes, y_offset: int) -> dict:
+        """Build labels and action buttons for one vehicle in the scrollable fleet list."""
         display_name = vehicle._name.replace("_", " ").title()
         state_str = vehicle._state.name.replace("_", " ").title()
         route_str = (
@@ -426,6 +441,7 @@ class FleetPanel:
         self._picker_cancel_btn = cancel_btn
 
     def _close_route_picker(self) -> None:
+        """Destroy the route-picker panel and reset all picker references."""
         if self._picker_panel is not None:
             self._picker_panel.kill()
         self._picker_panel = None
@@ -436,6 +452,7 @@ class FleetPanel:
 
     @property
     def route_picker_open(self) -> bool:
+        """True while the route-assignment picker modal is open."""
         return self._picker_panel is not None
 
     def handle_picker_button(self, ui_element) -> tuple[str, object, object] | None:

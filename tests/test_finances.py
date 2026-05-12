@@ -102,8 +102,9 @@ class TestFinancialTracking:
         gs.owned_vehicles.append(vehicle)
 
         tick_count = int(GameState.VEHICLE_MAINTENANCE_INTERVAL) * 3
+        dt = 1.0 / GameState._SPEED_MULTIPLIERS[gs.speed]
         for _ in range(tick_count):
-            gs.tick(1.0)
+            gs.tick(dt)
 
         assert gs.player_capital == 1000 - 21
         assert gs.expense_log["vehicle maintenance"] == 21

@@ -32,6 +32,8 @@ DEMO_SEED = 42
 
 @dataclass
 class RouteSpec:
+    """Descriptor for a pre-defined demo route (source, target, truck type, cargo)."""
+
     source: str                       # "farm" / "mine" / "steel_mill" / "city"
     target: str                       # same
     truck: HeavyGoodsType

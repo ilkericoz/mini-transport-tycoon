@@ -18,6 +18,7 @@ class Game:
     MAP_HEIGHT = 64
 
     def __init__(self, seed: int | None = None) -> None:
+        """Set up map, game state, window, and initial menu state."""
         # Build the world
         self._map = Map(width=self.MAP_WIDTH, height=self.MAP_HEIGHT)
         self._map.generate(seed=seed)
@@ -77,9 +78,11 @@ class Game:
         sys.exit()
 
     def change_state(self, new_state) -> None:
+        """Replace the active state (no cleanup of the old one)."""
         self._state = new_state
 
 def main() -> None:
+    """Create a Game instance and run the event loop."""
     game = Game()
     game.run()
 

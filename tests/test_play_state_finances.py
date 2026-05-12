@@ -160,7 +160,7 @@ def test_visible_finances_panel_rebuilds_when_maintenance_changes_balance(monkey
     state._finances_snapshot = state._finances_panel_state()
     state._finances_panel.rebuild_calls.clear()
 
-    state.update(GameState.VEHICLE_MAINTENANCE_INTERVAL)
+    state.update(GameState.VEHICLE_MAINTENANCE_INTERVAL / GameState._SPEED_MULTIPLIERS[game_state.speed])
 
     assert game_state.player_capital == 994
     assert state._finances_panel.rebuild_calls == [

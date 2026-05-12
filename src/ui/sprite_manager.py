@@ -11,6 +11,7 @@ class SpriteManager:
     """Caches loaded spritesheets and provides name-based frame lookup."""
 
     def __init__(self) -> None:
+        """Initialise an empty sheet registry."""
         self._sheets: dict[str, SpriteSheet] = {}
 
     def load_sheet(

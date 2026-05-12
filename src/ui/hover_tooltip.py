@@ -15,6 +15,8 @@ from src.core.stop import Stop
 
 
 class HoverTooltip:
+    """Lightweight tooltip that shows entity info near the cursor on hover."""
+
     BG_COLOR = (20, 20, 28, 220)
     BORDER_COLOR = (200, 200, 210, 255)
     TEXT_COLOR = (240, 240, 240)
@@ -23,6 +25,7 @@ class HoverTooltip:
     LINE_SPACING = 2
 
     def __init__(self, game_map: Map, game_state: GameState | None = None) -> None:
+        """Initialise fonts; game_state is optional for out-of-play contexts."""
         self._map = game_map
         self._game_state = game_state
         self._font = pygame.font.SysFont("consolas", 13)
@@ -34,6 +37,7 @@ class HoverTooltip:
         mouse_pos: tuple[int, int],
         hover_tile: tuple[int, int] | None,
     ) -> None:
+        """Draw a tooltip near mouse_pos if hover_tile contains a known entity."""
         if hover_tile is None:
             return
 
@@ -64,6 +68,7 @@ class HoverTooltip:
         return []
 
     def _facility_lines(self, facility: FacilityData) -> list[tuple[str, bool]]:
+        """Build tooltip lines for a facility (type, produces, consumes, status, storage)."""
         ftype = facility.facility_type.replace("_", " ").title()
         lines: list[tuple[str, bool]] = [(f"{ftype} — {facility.name}", True)]
 
@@ -95,14 +100,16 @@ class HoverTooltip:
         return lines
 
     def _facility_output_waiting(self, facility: FacilityData) -> float:
+        """Return output cargo waiting, using game_state when available."""
         if self._game_state is not None:
             return self._game_state.get_facility_output_waiting(facility)
         return facility.output_stockpile()
 
     def _city_lines(self, city: CityData) -> list[tuple[str, bool]]:
+        """Build tooltip lines for a city (name, population, demand, passengers)."""
         lines: list[tuple[str, bool]] = [(f"City — {city.name}", True)]
         lines.append((f"Population: {int(city.population)}", False))
-        lines.append(("Demands: Passengers, finished goods", False))
+        lines.append(("Demands: Passengers, food, finished goods", False))
         if city.waiting_passengers >= 0.05:
             lines.append(
                 (f"Waiting passengers: {city.waiting_passengers:.0f}", False)
@@ -110,6 +117,7 @@ class HoverTooltip:
         return lines
 
     def _stop_lines(self, stop: Stop) -> list[tuple[str, bool]]:
+        """Build tooltip lines for a stop (position, served entity, cargo inventory)."""
         lines: list[tuple[str, bool]] = [(f"Stop ({stop.x}, {stop.y})", True)]
         target = stop.get_neighbour_object()
         if target is not None:
@@ -135,6 +143,7 @@ class HoverTooltip:
         mouse_pos: tuple[int, int],
         lines: list[tuple[str, bool]],
     ) -> None:
+        """Render the tooltip box, clipped to the screen boundary."""
         rendered = [
             (
                 (self._header_font if is_header else self._font).render(

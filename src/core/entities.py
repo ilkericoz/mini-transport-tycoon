@@ -4,20 +4,23 @@ from __future__ import annotations
 
 
 class Entity:
+    """Base class for all cargo and passenger types."""
+
     def __init__(self, amount: float):
+        """Store the cargo quantity in units."""
         self.amount = amount
 
 class IronOre(Entity):
-    pass
+    """Iron ore cargo entity."""
 
 
 class Rice(Entity):
-    pass
+    """Rice cargo entity."""
 
 
 class Steel(Entity):
-    pass
+    """Steel cargo entity."""
 
 
 class Passenger(Entity):
-    pass
+    """Passenger entity carried by buses."""

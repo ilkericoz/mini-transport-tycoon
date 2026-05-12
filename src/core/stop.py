@@ -10,6 +10,8 @@ CARGO_CLASS_TO_KEY: dict[type, str] = {
 
 
 class Stop(TileContent):
+    """A road stop where vehicles load/unload cargo or passengers."""
+
     DEFAULT_FRAME_HEIGHT = 46
     DEFAULT_FRAME_WIDTH = 48
 
@@ -20,20 +22,24 @@ class Stop(TileContent):
         frame_height: int = DEFAULT_FRAME_HEIGHT,
         frame_width: int = DEFAULT_FRAME_WIDTH,
     ):
+        """Create a stop tile content at map position (x, y)."""
         super().__init__(x,y,frame_height,frame_width,'stop')
         self._neighbour_object = None
         self._routes = set()
         self._inventory: dict[str, float] = {}
 
     @property
-    def position(self)-> tuple[int,int]:
-        return (self._x,self._y)
+    def position(self) -> tuple[int, int]:
+        """Grid (x, y) coordinates of this stop."""
+        return (self._x, self._y)
 
     @property
     def inventory(self) -> dict[str, float]:
+        """Waiting cargo/passenger amounts keyed by cargo type string."""
         return self._inventory
 
     def restore_inventory(self, inventory: dict[str, float]) -> None:
+        """Overwrite the inventory from a saved dict (used by save/load)."""
         self._inventory = {
             str(cargo_type): float(amount)
             for cargo_type, amount in inventory.items()
@@ -52,21 +58,27 @@ class Stop(TileContent):
         return taken
 
     def set_neighbour_object(self, target):
+        """Attach the adjacent city or facility that this stop serves."""
         self._neighbour_object = target
 
     def get_neighbour_object(self):
+        """Return the adjacent city or facility, or None."""
         return self._neighbour_object
 
     def add_route(self, route):
+        """Register a route as using this stop."""
         self._routes.add(route)
 
     def remove_route(self, route):
+        """Deregister a route from this stop."""
         self._routes.discard(route)
 
     def is_part_of_route(self):
-        return len(self._routes)>0
+        """Return True if at least one route uses this stop."""
+        return len(self._routes) > 0
 
     def load_vehicle(self, vehicle):
+        """Load cargo or passengers from the stop's inventory onto the vehicle."""
         if getattr(vehicle, "_cargo", None) is not None:
             return None
 
@@ -99,6 +111,7 @@ class Stop(TileContent):
         return cargo
 
     def unload_vehicle(self, vehicle):
+        """Unload cargo from the vehicle into the adjacent neighbour's storage."""
         if self._neighbour_object is None or getattr(vehicle, "_cargo", None) is None:
             return None
 
