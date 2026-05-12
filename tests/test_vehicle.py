@@ -121,6 +121,60 @@ class TestVehicle:
         v._state = VehicleState.BROKEN
         assert v.can_travel(1) is False
 
+    def test_travel_zero_budget_returns_false(self):
+        v = _make_vehicle(speed=1.0)
+        v._state = VehicleState.NORMAL
+        mock_stop = MagicMock()
+        mock_stop.x = 5
+        mock_stop.y = 0
+        mock_route = MagicMock()
+        mock_route.stops = [mock_stop]
+        v._route = mock_route
+        assert v.travel(game_speed=0) is False
+
+    def test_travel_already_at_stop_position_commits_immediately(self):
+        v = _make_vehicle(speed=1.0, gasoline_liters=500)
+        v._state = VehicleState.NORMAL
+        v._current_position = (5.0, 0.0)
+        mock_stop = MagicMock()
+        mock_stop.x = 5
+        mock_stop.y = 0
+        mock_route = MagicMock()
+        mock_route.stops = [mock_stop]
+        mock_route.get_next_stop.return_value = mock_stop
+        v._route = mock_route
+        assert v.travel() is True
+        assert v._just_arrived is True
+
+    def test_travel_stops_when_fuel_insufficient_for_next_waypoint(self):
+        v = _make_vehicle(speed=10.0, gasoline_liters=0.0)
+        v._state = VehicleState.NORMAL
+        v._current_position = (0.0, 0.0)
+        mock_stop = MagicMock()
+        mock_stop.x = 5
+        mock_stop.y = 0
+        mock_route = MagicMock()
+        mock_route.stops = [mock_stop]
+        mock_route.get_next_stop.return_value = mock_stop
+        v._route = mock_route
+        assert v.travel() is False
+        assert v._current_position == (0.0, 0.0)
+
+    def test_travel_skips_intermediate_waypoint_already_reached(self):
+        route, _s_start, _s_end = _make_straight_route(length=3)
+        segment = route.get_current_segment()
+        assert len(segment) >= 3
+        v = _make_vehicle(
+            speed=1.0, gasoline_liters=500,
+            current_position=(float(segment[1][0]), float(segment[1][1])),
+        )
+        v._state = VehicleState.NORMAL
+        v._route = route
+        v._waypoint_index = 1
+        result = v.travel()
+        assert result is True
+        assert v._current_position[0] > segment[1][0]
+
     def test_vehicle_uphill_slope_takes_longer_than_flat(self):
         flat_route, flat_start, _ = _make_straight_route(length=2)
         hill_route, hill_start, _ = _make_straight_route(

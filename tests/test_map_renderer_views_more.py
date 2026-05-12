@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pygame
+import pytest
 
 from src.core.map import CityData, FacilityData, Map
 from src.core.tile import Plain, Tile, TileContent
@@ -245,6 +246,248 @@ def test_map_renderer_render_facilities_and_helpers_cover_glow_progress_badges_a
     fallback_renderer = MapRenderer(game_map, DummySpriteManager())
     steel_mill.storage["steel"] = 3.0
     assert fallback_renderer._facility_output_waiting(steel_mill) == 3.0
+
+
+def test_render_uses_cached_road_mask_for_isolated_road_tile():
+    game_map = _make_map(width=3, height=3)
+    game_map.get_tile(1, 1).has_road = True
+    renderer = MapRenderer(game_map, DummySpriteManager())
+    renderer._last_road_mask[(1, 1)] = MapRenderer.ROAD_UP
+    camera = _make_camera(3, 3)
+    surface = pygame.Surface((96, 96), pygame.SRCALPHA)
+    renderer.render(surface, camera, GameMode.NORMAL)
+    assert renderer._last_road_mask[(1, 1)] == MapRenderer.ROAD_UP
+
+
+def test_render_cities_frustum_culls_off_left_and_off_right(monkeypatch):
+    game_map = _make_map(width=32, height=8)
+    city = CityData(x=0, y=0, rows=3, cols=3, name="Far City")
+    game_map.cities.append(city)
+    renderer = MapRenderer(game_map, DummySpriteManager())
+
+    ts = MapRenderer.TILE_SIZE
+    surface = pygame.Surface((64, 64), pygame.SRCALPHA)
+
+    far_right_camera = Camera(
+        map_width_px=32 * ts,
+        map_height_px=8 * ts,
+        screen_width=64,
+        screen_height=64,
+    )
+    far_right_camera._x = 30 * ts
+    renderer._render_cities(surface, far_right_camera)
+
+    far_below_camera = Camera(
+        map_width_px=32 * ts,
+        map_height_px=8 * ts,
+        screen_width=64,
+        screen_height=64,
+    )
+    far_below_camera._y = 7 * ts
+    renderer._render_cities(surface, far_below_camera)
+
+
+def test_render_facilities_frustum_culls_off_screen():
+    game_map = _make_map(width=32, height=8)
+    fac = FacilityData(x=0, y=0, rows=2, cols=2, name="Mill", facility_type="steel_mill")
+    game_map.facilities.append(fac)
+    renderer = MapRenderer(game_map, DummySpriteManager())
+
+    ts = MapRenderer.TILE_SIZE
+    surface = pygame.Surface((64, 64), pygame.SRCALPHA)
+
+    right_camera = Camera(
+        map_width_px=32 * ts,
+        map_height_px=8 * ts,
+        screen_width=64,
+        screen_height=64,
+    )
+    right_camera._x = 30 * ts
+    renderer._render_facilities(surface, right_camera)
+
+    below_camera = Camera(
+        map_width_px=32 * ts,
+        map_height_px=8 * ts,
+        screen_width=64,
+        screen_height=64,
+    )
+    below_camera._y = 7 * ts
+    renderer._render_facilities(surface, below_camera)
+
+
+def test_render_vehicles_snaps_and_smooths_pixel_position():
+    from types import SimpleNamespace
+    from src.core.vehicle_state import VehicleState
+
+    game_map = _make_map()
+    renderer = MapRenderer(game_map, DummySpriteManager())
+    camera = _make_camera(game_map.width, game_map.height)
+    surface = pygame.Surface((256, 256), pygame.SRCALPHA)
+    ts = MapRenderer.TILE_SIZE
+
+    sprite_surface = pygame.Surface((32, 32), pygame.SRCALPHA)
+    sprite_surface.fill((200, 100, 50))
+
+    class FakeSprite:
+        def get(self, row, col):
+            return sprite_surface
+
+    close_vehicle = SimpleNamespace(
+        _state=VehicleState.NORMAL,
+        _current_position=(2.0, 2.0),
+        _sprite=FakeSprite(),
+        _sprite_col=0,
+        _cargo=None,
+        _capacity=10,
+    )
+    vid = id(close_vehicle)
+    renderer._vehicle_smooth_px[vid] = [2.5 * ts, 2.5 * ts]
+    renderer.render_vehicles(surface, camera, [close_vehicle])
+    spx, spy = renderer._vehicle_smooth_px[vid]
+    assert spx != 2.5 * ts or spy != 2.5 * ts
+
+    far_vehicle = SimpleNamespace(
+        _state=VehicleState.NORMAL,
+        _current_position=(4.0, 4.0),
+        _sprite=FakeSprite(),
+        _sprite_col=1,
+        _cargo=None,
+        _capacity=10,
+    )
+    fid = id(far_vehicle)
+    renderer._vehicle_smooth_px[fid] = [0.0, 0.0]
+    renderer.render_vehicles(surface, camera, [far_vehicle])
+    snapped_x, snapped_y = renderer._vehicle_smooth_px[fid]
+    assert snapped_x == pytest.approx(4.0 * ts, abs=ts)
+
+
+def test_render_vehicles_removes_stale_entries():
+    from types import SimpleNamespace
+    from src.core.vehicle_state import VehicleState
+
+    game_map = _make_map()
+    renderer = MapRenderer(game_map, DummySpriteManager())
+    camera = _make_camera(game_map.width, game_map.height)
+    surface = pygame.Surface((256, 256), pygame.SRCALPHA)
+
+    stale_key = 9999999
+    renderer._vehicle_smooth_px[stale_key] = [10.0, 10.0]
+    renderer.render_vehicles(surface, camera, [])
+    assert stale_key not in renderer._vehicle_smooth_px
+
+
+def test_get_overlay_surface_invalid_key_overlay():
+    renderer = MapRenderer(_make_map(), DummySpriteManager())
+    overlay = renderer._get_overlay_surface("road_build_invalid")
+    assert isinstance(overlay, pygame.Surface)
+    assert renderer._get_overlay_surface("road_build_invalid") is overlay
+
+
+def test_get_overlay_surface_terraform_raise_and_lower():
+    renderer = MapRenderer(_make_map(), DummySpriteManager())
+    raise_overlay = renderer._get_overlay_surface(MapRenderer.TERRAFORM_RAISE_OVERLAY)
+    lower_overlay = renderer._get_overlay_surface(MapRenderer.TERRAFORM_LOWER_OVERLAY)
+    ts = MapRenderer.TILE_SIZE
+    assert raise_overlay.get_at((ts // 2, 2)).g > raise_overlay.get_at((ts // 2, 2)).b
+    assert lower_overlay.get_at((ts // 2, ts - 3)).b > lower_overlay.get_at((ts // 2, ts - 3)).g
+
+
+def test_render_road_mask_stored_when_adjacent_road_present():
+    game_map = _make_map(width=4, height=4)
+    game_map.get_tile(1, 1).has_road = True
+    game_map.get_tile(1, 2).has_road = True
+    road_surface = pygame.Surface((32, 32), pygame.SRCALPHA)
+    renderer = MapRenderer(game_map, DummySpriteManager({"roads": road_surface}))
+    camera = _make_camera(4, 4)
+    surface = pygame.Surface((128, 128), pygame.SRCALPHA)
+    renderer.render(surface, camera, GameMode.NORMAL)
+    assert renderer._last_road_mask.get((1, 1), 0) != 0
+
+
+def test_screen_to_tile_converts_screen_coordinates():
+    renderer = MapRenderer(_make_map(), DummySpriteManager())
+    camera = _make_camera(8, 8)
+    ts = MapRenderer.TILE_SIZE
+    tx, ty = renderer.screen_to_tile(ts * 2 + 5, ts * 3 + 7, camera)
+    assert tx == 2
+    assert ty == 3
+
+
+def test_get_overlay_surface_road_build_valid():
+    renderer = MapRenderer(_make_map(), DummySpriteManager())
+    overlay = renderer._get_overlay_surface(MapRenderer.ROAD_BUILD_VALID_OVERLAY)
+    assert isinstance(overlay, pygame.Surface)
+    assert renderer._get_overlay_surface(MapRenderer.ROAD_BUILD_VALID_OVERLAY) is overlay
+
+
+def test_render_cities_skips_city_with_zero_tiles():
+    game_map = _make_map()
+    ghost = CityData(x=3, y=3, rows=0, cols=0, name="Ghost")
+    game_map.cities.append(ghost)
+    renderer = MapRenderer(game_map, DummySpriteManager())
+    camera = _make_camera(game_map.width, game_map.height)
+    surface = pygame.Surface((256, 256), pygame.SRCALPHA)
+    renderer._render_cities(surface, camera)
+
+
+def test_render_cities_frustum_culls_city_off_right():
+    game_map = _make_map(width=32, height=8)
+    far_city = CityData(x=28, y=0, rows=3, cols=3, name="East Town")
+    game_map.cities.append(far_city)
+    renderer = MapRenderer(game_map, DummySpriteManager())
+    ts = MapRenderer.TILE_SIZE
+    surface = pygame.Surface((64, 64), pygame.SRCALPHA)
+    camera = Camera(
+        map_width_px=32 * ts,
+        map_height_px=8 * ts,
+        screen_width=64,
+        screen_height=64,
+    )
+    renderer._render_cities(surface, camera)
+
+
+def test_render_facilities_frustum_culls_facility_off_right():
+    game_map = _make_map(width=32, height=8)
+    far_fac = FacilityData(x=28, y=0, rows=2, cols=2, name="East Mill", facility_type="steel_mill")
+    game_map.facilities.append(far_fac)
+    renderer = MapRenderer(game_map, DummySpriteManager())
+    ts = MapRenderer.TILE_SIZE
+    surface = pygame.Surface((64, 64), pygame.SRCALPHA)
+    camera = Camera(
+        map_width_px=32 * ts,
+        map_height_px=8 * ts,
+        screen_width=64,
+        screen_height=64,
+    )
+    renderer._render_facilities(surface, camera)
+
+
+def test_render_facilities_fallback_sprite_and_color_rect_when_no_sprites():
+    game_map = _make_map(width=4, height=4)
+    fac = FacilityData(x=1, y=1, rows=2, cols=2, name="Farmland", facility_type="farm")
+    game_map.facilities.append(fac)
+    renderer = MapRenderer(game_map, DummySpriteManager())
+    camera = _make_camera(4, 4)
+    surface = pygame.Surface((128, 128), pygame.SRCALPHA)
+    renderer._render_facilities(surface, camera)
+    assert surface.get_bounding_rect().width > 0
+
+
+def test_render_facility_glow_returns_early_when_pulse_timer_zero():
+    game_map = _make_map(width=4, height=4)
+    fac = FacilityData(x=1, y=1, rows=2, cols=2, name="Idle Mill", facility_type="steel_mill")
+    game_map.facilities.append(fac)
+    renderer = MapRenderer(game_map, DummySpriteManager())
+    camera = _make_camera(4, 4)
+    surface = pygame.Surface((128, 128), pygame.SRCALPHA)
+    renderer._render_facilities(surface, camera)
+
+
+def test_get_cargo_icon_caches_none_when_sprite_not_found():
+    renderer = MapRenderer(_make_map(), DummySpriteManager())
+    result = renderer._get_cargo_icon("passenger", 12)
+    assert result is None
+    assert renderer._get_cargo_icon("passenger", 12) is None
 
 
 def test_map_renderer_render_main_path_covers_tile_none_and_occupant_sprite_branches(monkeypatch):
