@@ -98,14 +98,14 @@ python -m pytest tests/ -v
 
 # Screenshots
 
-![Screenshot 1](https://szofttech.inf.elte.hu/software-technology-2026/group-08/geeks/-/wikis/uploads/7a67b56a0b462c8992b1342d611b2334/Screenshot_2026-05-12_120525.png)
+![Screenshot 1](https://raw.githubusercontent.com/wiki/ilkericoz/mini-transport-tycoon/uploads/7a67b56a0b462c8992b1342d611b2334/Screenshot_2026-05-12_120525.png)
 
-![Screenshot 2](https://szofttech.inf.elte.hu/software-technology-2026/group-08/geeks/-/wikis/uploads/a38cf42e633277adbba4ecdd5d2ee38e/image.png)
+![Screenshot 2](https://raw.githubusercontent.com/wiki/ilkericoz/mini-transport-tycoon/uploads/a38cf42e633277adbba4ecdd5d2ee38e/image.png)
 
-![Screenshot 3](https://szofttech.inf.elte.hu/software-technology-2026/group-08/geeks/-/wikis/uploads/a977d678c31c162e9ea51e9e7756de6b/image.png)
+![Screenshot 3](https://raw.githubusercontent.com/wiki/ilkericoz/mini-transport-tycoon/uploads/a977d678c31c162e9ea51e9e7756de6b/image.png)
 
 
-![Screenshot 4](https://szofttech.inf.elte.hu/software-technology-2026/group-08/geeks/-/wikis/uploads/3e1fb4393d07a876eef68e75d2f90c50/Screenshot_2026-05-12_143718.png)
+![Screenshot 4](https://raw.githubusercontent.com/wiki/ilkericoz/mini-transport-tycoon/uploads/3e1fb4393d07a876eef68e75d2f90c50/Screenshot_2026-05-12_143718.png)
 
 # Gameplay video
 
